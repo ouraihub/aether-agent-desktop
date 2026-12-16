@@ -480,7 +480,9 @@ option(AETHER_BUILD_NAPPGUI_FRONTEND
 if(AETHER_BUILD_NAPPGUI_FRONTEND)
     add_subdirectory(apps/desktop/nappgui)
 endif()
-if(AETHER_BUILD_LVGL_FRONTEND)
+option(AETHER_BUILD_VERSE_LVGL
+    "Build the independent Verse Markdown experiment" OFF)
+if(AETHER_BUILD_LVGL_FRONTEND OR AETHER_BUILD_VERSE_LVGL)
     add_subdirectory(apps/desktop/lvgl)
 endif()
 find_package(Python3 COMPONENTS Interpreter)
