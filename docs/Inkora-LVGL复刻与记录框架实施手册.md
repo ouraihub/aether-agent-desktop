@@ -2,7 +2,7 @@
 
 **结论：Windows 上值得做，先验证文字输入与布局，再决定是否把 LVGL 用于生产编辑器。** 目标是提炼可用于笔记、日记、会议记录的文档能力，Inkora 是第一个行为和视觉对标。不是把 Aether 的 Agent 会话改成笔记，也不是把 Zig Ink 嵌进 C 程序。
 
-**状态：工程建议，不是已接受的 ADR。** 本文配套的是基准材料，不是 Aether 笔记应用的运行结果。以下章节按执行顺序排列。第一次交给模型时，直接复制末尾的任务书，并提供本目录的三个附件。
+**状态：工程建议，不是已接受的 ADR。** 本文配套的是 Inkora 复刻基准和当前实施记录，不把其中的规划内容当作已完成能力。以下章节按执行顺序排列。第一次交给模型时，直接复制末尾的任务书，并提供本目录的三个附件。
 
 - [1. 先核实项目和入口](#baseline) · [2. 重建对标基线](#evidence) · [3. 先验证三项风险](#gates)
 - [4. 记录框架的边界](#architecture) · [5. 分轮实施](#steps) · [6. 实窗验收](#verify) · [7. 交给另一个模型](#prompt)
@@ -14,12 +14,12 @@
 
 | 仓库证据 | 能复用什么 | 不能据此宣称什么 |
 |---|---|---|
-| [根 CMake](../CMakeLists.txt)、[LVGL 目标](../apps/desktop/lvgl/CMakeLists.txt)、[前端入口](../apps/desktop/lvgl/frontend.c) | ISO C17、可选 Windows 窗口、指针/键盘、Flex、中文标签、定时循环 | `aether_frontend_lvgl` 是 1040×700 模型服务视觉预览，未接笔记业务；默认 `aether_desktop` 不是该窗口 |
-| [LVGL 版本](../third_party/lvgl/include/lvgl/lv_version.h)、[包装](../third_party/lvgl_integration/CMakeLists.txt)、[配置](../third_party/lvgl_config/lv_conf.h) | 内置 9.6.0、`aether_lvgl`、Windows driver、软件绘制、标签、文本框、表格、菜单、TabView | 不保证桌面富文本、系统输入法、读屏、跨平台或高性能长文档。FreeType、TinyTTF、SVG 在当前配置中关闭 |
+| [根 CMake](../CMakeLists.txt)、[LVGL 目标](../apps/desktop/lvgl/CMakeLists.txt)、[Inkora 入口](../apps/desktop/lvgl/verse.c) | ISO C17、Windows 窗口、指针/键盘、Flex、中文标签、定时循环 | `aether_inkora_lvgl` 是独立记录实验，源码编辑与排版预览共用文档，不是所见即所得或正式业务 Backend |
+| [LVGL 版本](../third_party/lvgl/include/lvgl/lv_version.h)、[包装](../third_party/lvgl_integration/CMakeLists.txt)、[配置](../third_party/lvgl_config/lv_conf.h) | 内置 9.6.0、`aether_lvgl`、Windows driver、软件绘制、标签、文本框、表格、菜单、TabView、TinyTTF | 不保证桌面富文本、系统输入法、读屏、跨平台或高性能长文档。FreeType、SVG 在当前配置中关闭；TinyTTF 已开启，但当前只验证 Windows 系统字体路径 |
 | [Backend Client](../include/aether/backend/client.h)、[视图契约](../include/aether/backend/view.h)、[执行器](../include/aether/infrastructure/executor.h) | 生命周期、请求交接、执行边界可参照 | 当前 Client 不是文档的打开、编辑、保存 API。不得把请求受理当保存成功 |
-| [桌面任务](tasks/04-desktop.md)、[DEC-09](tasks/00-decisions.md)、[ADR-0009 正文](adr/0009-ui-and-loop-bridge.md)、[LVGL 候选设计](design/ui/lvgl-frontend.md) | 当前选择 NAppGUI，LVGL 为 UI-01-L 候选切片 | ADR 索引中的早期 GTK 描述不等于当前实现；不得宣布替换正式前端、关闭其他目标或完成 UI-01/UI-02 |
+| [桌面任务](tasks/04-desktop.md)、[LVGL 记录应用设计](design/ui/lvgl-frontend.md) | Inkora LVGL 记录应用为独立 Windows 技术切片 | 不得把技术切片、静态截图或单次构建宣布为完整 Frontend、文档内核或 UI-01/UI-02 完成 |
 
-选择**独立、默认关闭的记录应用实验入口**。先保留现有 Autorail 模型服务页和 [Aether 主题源](design/ui/theme-tokens.json)。拟议 `aether_notes_lvgl` 不是已有 target；若获准，在 `apps/desktop/lvgl/` 下隔离记录页面、复用驱动初始化和 `aether_lvgl`，单独选择入口，避免同一可执行文件链接两个 `wWinMain`。不要改 `third_party/lvgl/`，不要把 HTML 或 WebView 截图当 LVGL，也不要复制另一个工程的标识、代码或图标来替代实现。新增产品方向、公开契约、依赖、字体授权和平台桥接按仓库流程评审。
+选择**独立、默认关闭的 Inkora 记录应用实验入口**。`aether_inkora_lvgl` 是当前独立 target；记录页面位于 `apps/desktop/lvgl/`，复用 LVGL Windows 驱动和字体初始化，保持单独入口，避免同一可执行文件链接两个 `wWinMain`。不要改 `third_party/lvgl/`，不要把 HTML 或 WebView 截图当 LVGL，也不要复制原版程序的资源、标识或实现。新增文档内核、公开契约、依赖、字体授权和平台桥接按仓库流程评审。
 
 ### 1.2 Windows 构建：先跑现有目标
 
@@ -30,12 +30,50 @@ call scripts\msvc-env.bat
 where cl
 where ninja
 cmake --version
-cmake -S . -B build\lvgl-msvc -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_LVGL_FRONTEND=ON
-cmake --build build\lvgl-msvc --target aether_frontend_lvgl -j 6
-build\lvgl-msvc\apps\desktop\lvgl\aether_frontend_lvgl.exe
+cmake -S . -B build\inkora-lvgl -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_INKORA_LVGL=ON
+cmake --build build\inkora-lvgl --target aether_inkora_lvgl -j 6
+build\inkora-lvgl\apps\desktop\lvgl\aether_inkora_lvgl.exe
 ```
 
-最后一行按 Ninja 默认输出布局写；若设置过输出目录，用 `where /r build\lvgl-msvc aether_frontend_lvgl.exe` 找实际文件。不要在 `build\default` 的 Clang 缓存上切编译器。分别记录窗口非空、中文是否缺字、输入焦点、拖动缩放、关闭退出；只看到进程存活或命令超时不算通过。现有记录曾出现白屏：Windows 窗口线程和主线程共享 LVGL 状态，遵循 `frontend.c` 中 `lv_lock()` / `lv_unlock()`、首帧失效、`lv_timer_handler()` 和锁外休眠的顺序。不要在持锁时等磁盘、网络或工作线程。
+最后一行按 Ninja 默认输出布局写；若设置过输出目录，用 `where /r build\inkora-lvgl aether_inkora_lvgl.exe` 找实际文件。不要在 `build\default` 的 Clang 缓存上切编译器。分别记录窗口非空、中文是否缺字、输入焦点、拖动缩放、关闭退出；只看到进程存活或命令超时不算通过。现有记录曾出现白屏：Windows 窗口线程和主线程共享 LVGL 状态，遵循 `verse.c` 中 `lv_lock()` / `lv_unlock()`、首帧失效、`lv_timer_handler()` 和锁外休眠的顺序。不要在持锁时等磁盘、网络或工作线程。
+
+### 1.3 正确启动与调试 `dist/inkora.exe`
+
+仓库内的 Inkora 原版位于 `dist/inkora.exe`，是 Windows GUI 程序。推荐从仓库根目录使用 PowerShell，明确传入**绝对可执行文件路径**和**工作目录**：
+
+```powershell
+$root = (Resolve-Path .).Path
+Start-Process -FilePath "$root\dist\inkora.exe" `
+  -WorkingDirectory "$root\dist"
+Get-Process -Name inkora -ErrorAction SilentlyContinue
+```
+
+不要使用不完整的 `cmd start` 命令；它的第一个引号参数是窗口标题，不是路径，工作目录不明确时还可能导致相对资源加载失败。`Start-Process` 返回成功只代表进程已创建，`Get-Process` 只能证明进程存在；视觉验收仍需窗口截图。
+
+仓库提供可重复的窗口调试/截图脚本：
+
+```powershell
+powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass `
+  -File .\scripts\inspect-inkora.ps1 -Start
+```
+
+脚本按 EXE 完整路径启动或复用实例，枚举可见窗口，跳过 15×15 的辅助窗口，截取最大客户区到 `build\inkora-window.png`。只看 `MainWindowHandle` 可能拿到辅助窗口。`-StopAfterCapture` 只请求关闭同次命令启动的实例，不会关闭已经打开的用户窗口。对照运行：
+
+```powershell
+powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass `
+  -File .\scripts\inspect-inkora.ps1 -Start -StopAfterCapture -ClientWidth 1240 -ClientHeight 820
+powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass `
+  -File .\scripts\capture-lvgl-window.ps1 -Start -StopAfterCapture -ClientWidth 1240 -ClientHeight 820
+```
+
+复刻端脚本默认指向 Debug 目录，发布版可传 `-Executable .\dist\aether_inkora_lvgl.exe`。启动程序加 `--sample` 直接进样本；已运行时不传 `-Start` 即可截图。Bash 调用 PowerShell 用 `-File scripts/inspect-inkora.ps1`，不要让反斜杠或 `$变量` 被外层 shell 吃掉。先看 `TITLE`、`CLIENT_SIZE`、`DPI` 和图像内容；物理像素相同不代表 DPI 相同。若 Debug 版无窗口，先检查 `dumpbin /dependents` 是否依赖仅开发环境提供的 `VCRUNTIME140D.dll` 或 `ucrtbased.dll`。本目标与 LVGL 一起静态链接 MSVC 运行库。
+
+参考样本必须复制到临时目录，不改原文件：
+
+```powershell
+New-Item -ItemType Directory -Force .\build\inkora-sample | Out-Null
+Copy-Item .\docs\inkora-reference\雨后手记.md .\build\inkora-sample\雨后手记.md -Force
+```
 
 <a id="evidence"></a>
 ## 2. 重建对标基线，不让模型凭印象画界面
@@ -45,49 +83,25 @@ build\lvgl-msvc\apps\desktop\lvgl\aether_frontend_lvgl.exe
 | 文件 | 用途 |
 |---|---|
 | [雨后手记.md](inkora-reference/雨后手记.md) | UTF-8 样本；复制两份到临时目录，原版与候选各用一份。含中文、两级标题、加粗、引用、列表、行内代码、围栏和表格 |
-| [inkora-xuan.png](inkora-reference/inkora-xuan.png) | 原版 Inkora 的 1240×820 客户区，宣纸主题。底部本机路径已遮盖；只作比对，不打包入应用 |
+| [inkora-xuan.png](inkora-reference/inkora-xuan.png) | 原版 Inkora 的 1240×820 的参考图，状态栏本机路径已遮盖；只作比对，不打包入应用 |
 | [themes.json](inkora-reference/themes.json) | `schema: 1`，两套命名空间、菜单顺序、默认 ID 与来源。作为本实验导入基准，不覆盖 Aether 全局 token |
 
 ![Inkora 宣纸主题，固定文档与窗口基准](inkora-reference/inkora-xuan.png)
 
-可选旁证：[Zig Ink 的固定版本](https://github.com/ouraihub/zig-ink/tree/264192b6b4/src)。先读 `theme.zig`、`code_themes.zig`、`reading.zig`，再看 `live.zig`、`position.zig`、`selection.zig`、`kernel_tests.zig`，最后看 `files.zig`、`tabs.zig`、`workspace.zig`、`session.zig`。借鉴行为与测试，不照翻 NanoUI 即时模式的节点、指针、帧分配器或同步 IO。Zig Ink 是对照实现，不是 Inkora 的权威规格。缺少原版程序时可以跑附件基准，但要标注“未进行原版交互复测”。
-
 ### 2.2 采证、建模、回归
 
-1. **固定版本。** 用获授权的 `inkora.exe`，在 PowerShell 执行 `Get-FileHash -Algorithm SHA256 -LiteralPath $inkora`（先将 `$inkora` 设为实际文件路径）。与附件 `source.sha256` 核对。不要带入真实笔记、模型配置、密钥或历史会话。
+1. **固定版本。** 用仓库内 `dist/inkora.exe`，执行 `certutil -hashfile .\dist\inkora.exe SHA256`；有 `Get-FileHash` 命令时也可在 PowerShell 执行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\dist\inkora.exe`。与 `themes.json` 中的 `source.sha256` 核对。不要带入真实笔记、模型配置、密钥或历史会话。
 2. **用同一组动作采样。** 新建、单栏、源码、分栏、主题与代码主题、段落聚焦、拖选、IME、保存冲突、重启。每个状态记录动作、输入、输出、截图、磁盘差异与证据来源。原版未观察的功能单列为产品建议。例如多标签会话恢复策略不能只由欢迎页推断。
-3. **数据与截图分开取证。** 本版本是 Tauri 资源。先找已提供的资源清单；若需重新提取且有权读取，只读定位包内 `/assets/index-*.css` 和 `/assets/index-*.js`，按打包资源表取得各资源的实际边界，识别压缩后单独解码（此版本为 Brotli）。只解析主题声明、字段和顺序，不执行脚本。CSS 的 `:root` 与 `[data-theme=…]` 对应界面色，JS 的 `id/name/zh/light/dark` 对应代码色。文件名哈希会变，不固定二进制偏移。拿不到资源时使用附件并报告版本差异；截图估色必须标为估算。无需 AutoCraft、MCP、模型密钥或运行时依赖 Zig Ink。
+3. **数据与截图分开取证。** 本版本使用仓库内 `dist/inkora.exe` 作为实际对标程序；主题数据已随仓库提供。若需要分析程序资源，先找已提供的资源清单；若需重新提取且有权读取，只读定位包内 `/assets/index-*.css` 和 `/assets/index-*.js`，按打包资源表取得各资源的实际边界，识别压缩后单独解码（此版本为 Brotli）。只解析主题声明、字段和顺序，不执行脚本。CSS 的 `:root` 与 `[data-theme=…]` 对应界面色，JS 的 `id/name/zh/light/dark` 对应代码色。文件名哈希会变，不固定二进制偏移。拿不到资源时使用附件并报告版本差异；截图估色必须标为估算。无需 AutoCraft、MCP、模型密钥或运行时依赖 Zig Ink。
 4. **每轮只改变一类可观察行为。** 先定测量点，再实现一个纵向场景，再同条件运行两边。一次只修大差异：客户区和内容宽度 → 字体及行高 → 块间距 → 颜色与透明度 → 悬停、焦点和键盘。修完同条件复测，防止为了一个截图硬编码段落坐标。
 5. **验证方法能否交给另一模型。** 若测独立发现，另开干净会话，只给原版与任务，不给本手册、调色板或 Zig 源码；若给本手册则标为“有参考实施”。两者用同一验收矩阵，不把后者的命中率当成前者能力。
 
 ### 2.3 将主题导入 LVGL
 
-- 界面按 `uiOrder`，取 `ui[id].colors`：7 浅 + 7 深，每套 34 项，共 476 项。`paper` 正文，`chrome` 窗框/侧栏，`paper-raised` 浮层，`ink*` 文字，`accent` 与 `accent-ink` 成对，`hairline*` 分隔，`seal` 未保存提示，`selection` 选区。`code-bg` 是行内代码，不跟独立代码块主题走。
-- 代码菜单按 `codeOrder`。`follow` 是策略，不是第 16 套配色：从界面色取 `code-block-bg/ink/ink-faint/selection` 和 `syn-*`；未提供的角色按明确的适配表映射，不冒充原值。独立主题用 `code[id][ui[uiId].kind]`，缺失时取该主题另一种明暗。前 12 套各两版，Nord、Dracula、Monokai 仅深色；共 27 × 22 = 594 项。`func`、`type`、`className` 等是角色，不是 C 字段命名要求。语法识别与配色分开验收。
+- 界面按 `uiOrder`，取 `ui[id].colors`：14 套、每套 34 项，共 476 个界面颜色字段。当前数据中的 `kind` 标明浅色或深色，不能按“7 浅 + 7 深”理解为每个主题同时有两套颜色。`paper` 正文，`chrome` 窗框/侧栏，`paper-raised` 浮层，`ink*` 文字，`accent` 与 `accent-ink` 成对，`hairline*` 分隔，`seal` 未保存提示，`selection` 选区。`code-bg` 是行内代码，不跟独立代码块主题走。
+- 代码菜单按 `codeOrder`。`follow` 是策略，不是第 16 套配色：从界面色取 `code-block-bg/ink/ink-faint/selection` 和 `syn-*`；未提供的角色按明确的适配表映射，不冒充原值。独立主题用 `code[id][ui[uiId].kind]`，缺失时取该主题另一种明暗。实际为 12 个主题各有浅/深变体、Nord/Dracula/Monokai 仅深色，共 27 × 22 = 594 个独立代码颜色字段。`func`、`type`、`className` 等是角色，不是 C 字段命名要求。语法识别与配色分开验收。
 - 在构建期离线转换为只读 C 数据表或经批准的配置管线；不要让 UI 在运行时直接打开 `docs`。`#RRGGBB` 传给 `lv_color_hex`；`#RRGGBBAA` 拆成 RGB 和 AA，`rgba()` 的 alpha 转为 `round(255*a)`。`shadow` 是三整数数组，投影透明度由组件定义。不要把 RGBA 当 ARGB 或对半透明色重复混合。配置分开持久化 `uiId` 与 `codeId`，未知 ID 显式提示并使用约定默认值，旧版仅有界面 ID 时补 `follow`。
 - 原版菜单：圆角 11、边框 1、内边距 5、行高 27、行圆角 6；活动行从 90% 强调色 + 10% 白渐变至强调色，前景 `accent-ink`。无背景模糊时用不透明浮层。宣纸 `paper=#fcfcfb`、`accent=#1e7f6b`；墨夜 `paper=#1d2025`。宣纸配 Dracula 时正文仍浅，代码底应为 `#282a36`。主题切换只更新样式、测量缓存和必要重绘，不清空编辑器。
-
-在仓库根目录用 PowerShell 校验附件：
-
-```powershell
-$t = Get-Content -Raw -Encoding UTF8 .\docs\inkora-reference\themes.json | ConvertFrom-Json
-if ($t.uiOrder.Count -ne 14 -or $t.codeOrder.Count -ne 16 -or $t.codeOrder[0] -ne 'follow') { throw '目录不符' }
-foreach ($id in $t.uiOrder) {
-  if (@($t.ui.$id.colors.psobject.Properties).Count -ne 34) { throw "UI: $id" }
-}
-$n = 0
-foreach ($id in $t.codeOrder | Select-Object -Skip 1) {
-  foreach ($kind in 'light','dark') {
-    $p = $t.code.$id.$kind
-    if ($null -eq $p) { continue }
-    if (@($p.psobject.Properties).Count -ne 22) { throw "Code: $id/$kind" }
-    $n++
-  }
-}
-if ($n -ne 27) { throw '明暗变体不符' }
-```
-
-这只证明结构。生成表还要逐字段回读比对；UI 则另测 14 次正文取色、15 × 2 次代码块取色、跟随、选择标记、菜单越界和重启。不要把字段数当成功能覆盖率。
 
 <a id="gates"></a>
 ## 3. 先验证三项会影响技术路线的风险
@@ -95,7 +109,7 @@ if ($n -ne 27) { throw '明暗变体不符' }
 | 探针 | 操作 | 通过条件与失败处理 |
 |---|---|---|
 | 中文字形与排版 | 同屏显示中文正文、31.5/24 px 标题、14 px 等宽代码、标点与生僻字，拖动改变宽度 | 记录实际字体、回退、缺字和换行。现有思源 16px 字库不等于任意字号/字重。先评估有授权的多字号字库；新增字体引擎须评审，不能靠放大位图声称还原 |
-| 系统 IME 与选择 | 中文拼音真实输入，滚动后再输入；第二次输入按 Esc；跨两段拖选、替换、撤销，DPI 100%/150% 各一次 | 候选窗跟光标，无双写、误换行、越界。失败先定位在输入事件、字节映射还是坐标换算，再评审 Windows 平台适配；不要直接改第三方源码 |
+| 系统 IME 与选择 | 中文拼音真实输入，滚动后再输入；第二次输入按 Esc；跨两段拖选、替换，DPI 100%/150% 各一次 | 候选窗跟光标，无双写、误换行、越界。失败先定位在输入事件、字节映射还是坐标换算，再评审 Windows 平台适配；不要直接改第三方源码 |
 | 持续更新与长文 | 样本复制成 1、100、1000 组；记录窗口宽度、可见块数、首次显示、输入到重绘 P95、连续滚动后内存、关闭资源 | 建议首轮门槛：基准机连续 100 次输入 P95 ≤ 50 ms；多次开关后对象数无单调增长。未达标先做可见区复用/增量失效，保留测量，不虚报指标 |
 
 [Windows 输入驱动](../third_party/lvgl/src/drivers/windows/lv_windows_input.c) 可见 `WM_CHAR`、`WM_IME_SETCONTEXT`、`WM_IME_STARTCOMPOSITION`，启动定位会查默认焦点组中的 textarea/keyboard。`LV_USE_IME_PINYIN` 是 LVGL 组件开关，不证明系统 IME 全流程。先用真实 `lv_textarea` 验证焦点组、光标和候选框；若自绘正文，明确由谁提供输入焦点、合成文本、候选框位置及提交去重。跨线程只交接有界、拥有内存的消息。
@@ -173,7 +187,7 @@ if ($n -ne 27) { throw '明暗变体不符' }
 
 同机、同缩放、同主题、同一文件字节，窗口前置无遮挡，鼠标移出测量区。记录客户区实际尺寸和 DPI；Windows 可用 `GetClientRect` 与 `ClientToScreen` 定位，按物理像素抓取，不截桌面其他窗口。不缩放候选图来凑尺寸。遮罩本机路径、光标闪烁和动态时间，分别保存原图、候选图、同位置裁切及差图。
 
-首轮建议看正文色块、标题字顶、换行点、引文竖线、表格列线和菜单四边。先以布局锚点误差不超过 3 个逻辑像素作为调试目标；字体不同要单列。RGB 平均绝对误差可用于同一裁切前后比较：`sum(abs(A-B))/(有效像素数×3)`，减法前转有符号数。大面积空白会稀释误差，不能换算成“复刻完成百分比”。
+首轮建议看正文色块、标题字顶、换行点、引文竖线、表格列线和状态栏。先以布局锚点误差不超过 3 个逻辑像素作为调试目标；字体不同要单列。RGB 平均绝对误差可用于同一裁切前后比较：`sum(abs(A-B))/(有效像素数×3)`，减法前转有符号数。大面积空白会稀释误差，不能换算成“整体还原百分比”。
 
 ### 6.2 给下一模型的固定回归用例
 
@@ -193,8 +207,8 @@ if ($n -ne 27) { throw '明暗变体不符' }
 代码阶段按 [工程规范](CODING_STANDARDS.md) §9 选择适用检查。只构建一个预览目标不会生成所有测试程序；需要全工程回归时先构建对应目录，再执行 CTest。以下命令用于后续实施，不表示本文已运行过构建：
 
 ```bat
-cmake --build build\lvgl-msvc -j 6
-ctest --test-dir build\lvgl-msvc --output-on-failure
+cmake --build build\inkora-lvgl -j 6
+ctest --test-dir build\inkora-lvgl --output-on-failure
 uv run --no-project python tools\check_code.py
 ```
 
@@ -207,7 +221,7 @@ uv run --no-project python tools\check_code.py
 你在 aether-agent-desktop 仓库工作。先读 AGENTS.md，再按其索引读适用规范，
 以及 docs/Inkora-LVGL复刻与记录框架实施手册.md 和 docs/inkora-reference/。
 目标：用仓库自带 LVGL 9.6.0、ISO C17 和 Aether 接口边界建设可复用的记录应用。
-Inkora 是交互与视觉基准。保留既有 NAppGUI、模型服务预览和默认构建，不改上游 LVGL。
+Inkora 是交互与视觉基准。记录应用使用独立 LVGL target，不改上游 LVGL，也不把未实现的编辑或保存路径写成已完成。
 先列已存在/未存在的 target、契约与风险，确认本轮获准改动范围。未批准的公共契约、
 新依赖或正式前端替换不得自行决定。已授权范围内先跑第 0 轮，给出真实窗口与输入证据。
 优先验证中文、跨段选择、折行和长文。通过后按第 5 节逐轮落地，每轮交付一条可操作链。

@@ -20,7 +20,7 @@
 #define LV_USE_BMP 0
 #define LV_USE_GIF 0
 #define LV_USE_FREETYPE 0
-#define LV_USE_TINY_TTF 0
+#define LV_USE_TINY_TTF 1
 #define LV_USE_SJPG 0
 #define LV_USE_LODEPNG 0
 #define LV_USE_SVG 0

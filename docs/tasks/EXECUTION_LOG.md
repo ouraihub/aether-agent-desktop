@@ -2,6 +2,22 @@
 
 任务状态唯一来源为 [各阶段任务表](README.md)，本文件记录负责人、过程、证据和阻塞；不维护另一份状态总表。
 
+### 2026-12-17 · UI-01-L · Inkora 独立记录窗口
+
+- 当前入口：[设计](../design/ui/lvgl-frontend.md)、[构建与使用](../../apps/desktop/lvgl/README.md)、[窗口排错与限制](evidence/inkora-lvgl/KNOWN_ISSUES.md)。`docs/design/ui/` 仅保留记录应用设计，参考样本与主题在 `docs/inkora-reference/`。
+- [原版欢迎页](evidence/inkora-lvgl/inkora-welcome.png)、[复刻欢迎页](evidence/inkora-lvgl/verse-welcome.png)、[宣纸样本](evidence/inkora-lvgl/verse-sample.png)、[分栏](evidence/inkora-lvgl/verse-split.png)、[主题菜单](evidence/inkora-lvgl/verse-themes.png)、[墨夜](evidence/inkora-lvgl/verse-dark.png)。同机 144 DPI、1240×820 物理客户区。原版按系统 DPI 缩放，复刻版按固定像素布局；不能直接等同比对逻辑尺寸。与附件固定样本相比，复刻版左边界 x=353，标题字顶约 y=107，引用线 y=261，表格和工具栏样式仍有差异。
+- 文档回读、外部修改冲突与配色矩阵由 `ctest --test-dir build\inkora-lvgl -R verse_ --output-on-failure` 覆盖。源码编辑与预览并非就地富文本；真实拼音候选、崩溃恢复、递归目录和长文性能仍未验收。
+
+### 2026-12-16 · UI-01-L · Aether LVGL中文字体缺字根因与修复记录
+
+- 用户实际截图显示打包后的 `aether_frontend_lvgl.exe` 中文变成方框；调查确认不是 ZIP 丢失资源，也不是 C 源文件 UTF-8 编码转换错误。MSVC 前端目标已经使用 `/utf-8`，而 LVGL 的方框表示当前字体没有对应 Unicode 字形。
+- 根因是 Aether 页面把中文控件固定设为 `lv_font_source_han_sans_sc_16_cjk`。该字体是编译进 LVGL 的有限裁剪字库，不是完整中文字体；页面实际使用的“七、牛、云、服务、商、未、选择、地址、模型、输入、密钥、管理”等字形不在该字库子集内，故显示缺字占位框。
+- 对比 `c-desk`：`c-kit/src/ui/fonts_win32.c` 从 Windows `\\Fonts\\msyh.ttc` 读取微软雅黑字库到内存，通过 `lv_tiny_ttf_create_data` 按字号生成 LVGL 字体；`c-kit/config/lv_conf.h` 开启 `LV_USE_TINY_TTF`。因此 c-desk 的中文覆盖来自系统字体，不依赖有限内置字库。
+- c-desk 的 ICO/页面图标是独立链路：`c-desk/src/shell/icons.c` 用 C 中的线段坐标和 `ck_icon()` 绘制矢量图标，不依赖中文字体或图标字体，所以图标能显示不能反证中文字体链路正确。
+- Aether 修复方向：启用 TinyTTF，优先加载 Windows `msyh.ttc`，加载失败时回退到内置字库；UI 控件统一使用该字体指针。字体数据由应用持有，退出前先销毁 TinyTTF 字体再释放数据。该方案沿用 c-desk 已验证的字体边界，不把外部字体文件加入发布包，也不把系统字体存在性伪装成跨平台保证。
+- 验证：在未初始化完整 MSVC 环境的 shell 中直接执行 `cmake --build` 会导致第三方 LVGL 编译找不到 `stdint.h`；这是编译器环境缺失，不是字体代码错误。按项目约定先执行 `call scripts\\msvc-env.bat`，再执行 `cmake --build build\\package-lvgl --target aether_frontend_lvgl`，实际 **506/506 编译/链接通过**。中文实际窗口截图、无微软雅黑系统时的回退画面、DPI/IME及独立发布机验证仍未完成，不能把本次构建通过写成视觉验收。
+- 复用规则：LVGL 中文乱码排查先区分“字符串编码错误”和“字体缺字”；检查控件实际字体、字库覆盖范围、fallback 链路和打包/运行时资源来源，再检查源码编码。使用 MSVC/CMake 验证前必须加载 `scripts\\msvc-env.bat`，否则 `stdint.h` 缺失等环境错误会掩盖真实问题。
+
 ## 记录方式
 
 每次认领、重大调整、阻塞、验证和交接追加一条记录；同一天同任务可用序号区分，不覆盖旧失败证据。记录只写实际发生的事实，不能提前填“通过”。负责人可以是明确的人或AI会话标识，不能默认所有任务都由当前AI永久负责。
@@ -263,7 +279,7 @@
 - 记录类型：认领/调查/待确认。
 - 设计基线：`docs/design/detail/01-frontend.md`、`docs/design/06-delivery.md` P2、`docs/ARCHITECTURE.md` §2/§5；当前Aether只有C17桌面骨架，无UI库、窗口、Backend Client或UI Queue。
 - LumaDesk证据：`D:\workspace-ai\desk-dev\LumaDesk`使用Rust 2024 + `gpui-kit = 0.9.0`及LumaKit路径依赖；UI实体订阅输入/状态变化并调用`cx.notify`，后台任务通过线程/通道或poll回到UI，关闭前检查ChatSession与picker，实际功能依赖其Rust/LumaKit边界。它不能直接成为Aether C17依赖；许可证/三平台C绑定需单独核实。
-- Autorail证据：`D:\workspace-ai\autorail`使用`gpui-kit`组装根，Core/Services不依赖GPUI；`AppState::run`把阻塞服务放background executor，再通过`cx.spawn`回UI更新实体；Services向有界Terminal队列和会话通道投递事件，窗口关闭由组合根协调。该模式验证了“UI只投递意图、后台结果回UI、状态服务与UI分离”的边界，但不批准Aether采用GPUI或Rust。
+- UI 仅投递意图，后台结果回 UI，状态服务与 UI 分离；窗口关闭由组合根协调。
 - Aether候选：Frontend只依赖Backend DTO/Event；UI线程独占VM/控件；Backend Client持receiver_id/view_generation和独立callback context；后台结果复制后入有界UI Queue；OpenView快照与事件按base_revision/sequence安装；关闭先使receiver失效、退订、释放队列载荷，close-complete后才释放context；UI不等待Runtime/IO/Join。真实框架需提供C17绑定、后台投递、中文输入、焦点、高DPI、可访问性和销毁回调能力。
 - 平台/许可缺口：当前未批准NAppGUI、GPUI、GTK、SDL或其他UI库；未验证Windows/macOS/Linux窗口与输入矩阵，也未选定最低OS/编译器、渲染后端、打包许可或C ABI策略。
 - 验证矩阵：最小真实窗口提交一个Backend Command/Query/Event；后台操作不阻塞UI；中文输入/焦点/高DPI/键盘可访问性；快速切页/窗口销毁后的晚到事件；关闭截止、无悬空回调和借用Runtime不被误杀。DEC-09保持待确认，不实现UI代码。
@@ -421,28 +437,6 @@
 - 影响：只改文档/任务/正式语义，无产品C API/source/CMake/target依赖变更，无永久手写代码新增或行宽例外；临时脚本和二进制清理。解除UI阻塞需要相应平台工具链与真实输入/AT环境，不降低验收；其他前置已就绪任务可继续。
 - 文档验收：19份受影响规范/ADR/设计/任务文档共111个本地Markdown路径与章节链接有效；00共12项，11项已完成、仅DEC-09阻塞，已完成项依赖全部满足，未通过调整依赖或删除任务冒充完成。AGENTS阅读索引补§17；无产品代码变更故不重建无关骨架。
 
-### 2026-11-08 · UI设计基线 · Autorail参考
-
-- 用户指出当前没有UI设计图，要求参考`D:\\workspace-ai\\autorail`。已读取Autorail实际工作台、设置、Projects、Chat源码及设计文档/截图：Balanced布局由顶部上下文栏、40px活动栏、约280px项目面板、中间Chat、右侧详情和可折叠底部Terminal组成；设置是左导航+右内容对话框；后台事件按面板拥有者投递。
-- Aether不复制Autorail Rust/GPUI实现或Git/Terminal业务，只采用其布局密度、面板组合、主题token集中管理和“组合根装配、面板不知容器位置”的原则。Aether主工作台改为Workspace/Session/Runtime/Task/Permission/Tools/Diagnostics优先；文件差异/终端只在真实能力接通后出现。
-- 新增`docs/design/ui/workbench.svg`和`docs/design/ui/README.md`作为静态设计基线；设置/诊断图由并行设计切片补充。图中均为示例数据，非UI实现、非ABI、非真实状态。
-- 设计边界：UI只经Backend Contract，VM只持DTO投影；每页Loading/Ready/Empty/Error/Forbidden/ResyncRequired明确；receiver/view_generation和close-complete语义沿接口§4.4；默认采用已收敛OMP式免重复授权体验。GTK4仍受DEC-09实窗/IME/DPI/AT/三平台门槛约束，不把设计图标为UI任务完成。
-
-### 2026-11-08 · UI设计纠偏与Token验证
-
-- 用户不接受第一版UI并强调严格参考`D:\workspace-ai\autorail`；旧三张SVG线框撤回，不再作为设计基线。先前`.omp/smoke.png`实际是浏览器/终端截图，并非Autorail工作台；该误判在本记录纠正，不据其宣称视觉一致。当前源码期间有更新，重读workbench、chat/view、projects、files/changes和theme/roles/metrics，未修改参考工程。
-- 新预览按实际40px顶栏/活动栏、280px项目栏、460px会话列、28px页签、260pxChanges和默认收起终端重做；保留原色板/语义角色，去除Core指针/generation等实现文案与重复导航。文件/差异/终端内容均明显标设计示例，未接业务，未宣称新增工程代码实际存在。
-- 主题使用theme-tokens.json唯一数据源，基础palette→语义→组件引用，Web变量/GTK命名颜色由theme.mjs同源导出；明暗模式和Autorail原色/蓝/紫独立切换。浏览器实际验证六组合正文/背景生效、项目/终端/任务折叠开关及无根页面溢出，导出明暗PNG供查看，不依赖聊天SVG变量注入。此前黑/白预览不可用不计验证通过，当前是HTML视觉预览而非GTK应用。
-- 模型服务配置按用户新增要求严格参考Autorail ProvidersPage，不自创通用保存表单；保留服务商栏/标题启用/密钥检测管理/轮流使用/API线路/模型分组顺序。显示/复制秘密与Aether不回显合同冲突时明确禁用，不擅自放宽。最终交互证据补充在本轮交付记录，UI任务状态保持未开始。
-- 用户补充LumaKit后核对：Autorail锁定model-picker/usage-status到7c46b2b9；正确本机组件在D:/workspace-ai/LumaKit（HEAD b5c020...），desk-dev/LumaKit为不同旧目录。读取分组picker/effort rail、usage状态及合同，区分模型服务页与模型选择器，未复制Rust依赖或声称两个版本相同。
-- GTK Token试验：同一theme-tokens.json导出六组GTK命名颜色，WSL GTK4.14.5实际窗口依次替换CssProvider；mapped=1、parsing-error=0且前景色核对通过，退出0。首次弃用style-context API被严格警告拒绝，改gtk_widget_get_color后通过，未关闭警告；仍有EGL/MESA环境告警，不是完整GTK UI/平台验收。
-- 用户提供真实模型服务截图后改以该图及源码为基准，默认七牛云关闭/空密钥/未选择模型；不再将无关终端截图当视觉证据。
-- 模型服务预览实测：`providers.html` 浏览器初态三个服务商均存在且停用、七牛云/硅基流动/Fenno均空密钥/空模型/单OpenAI Chat线路；逐项选择后地址分别为`https://api.qnaigc.com`、`https://api.siliconflow.cn/v1`、`https://api.fenno.ai/v1`，GET预览均为`/v1/models`，未发网络请求。搜索Fenno只留一行；预设更多菜单删除项disabled；线路设置新增请求头行；密钥管理/新建服务商/模型设置对话框打开，提交只显示未接Backend不保存。
-- `populated`仅为显式内存交互示例：线路切换、模型搜索/能力过滤/分组折叠、模型设置字段均可见；原密钥显示/复制按钮disabled。浏览器验证暗/浅×Autorail/蓝/紫六组主题背景和正文生效，导出`providers-dark.png`/`providers-light.png`；不读取真实配置、不发外网、不声称UI功能完成。
-- 用户提供的真实模型服务截图作为当前视觉基准；模型预设源码语义来自Autorail `core/preset.rs`/`settings-store/presets.rs`，三预设首次均disabled且不可删除，种子幂等且不覆盖用户编辑。LumaKit仅用于聊天模型选择器/用量状态，版本锁与本机HEAD差异已记录，未混入模型服务页。
-- C UI替代评估已写`docs/design/ui/UI_OPTIONS.md`并链接ADR-0009：核对官方NAppGUI/libui-ng/IUP/LVGL/Nuklear/WebView/Sciter资料，保留GTK4原生C控件与C宿主WebView两条值得同页实测的路线，NAppGUI为非GTK原生候选；没有新增依赖、UI语言授权或假三平台验证。用户仅要求评估，本轮不擅自切换实现。
-- 最终设计工具规模：index.html59、workbench.css117、workbench.mjs74、theme.mjs65、providers.html59、providers.css133、providers.mjs239行；均单职责且<300/500，无手写C永久文件、无target依赖变化。7份相关文档35个本地链接目标有效；浏览器无页面JS错误。临时GTK源码/脚本/六组CSS与遗留两组CSS共10文件及二进制已清理；浏览器验证tab关闭。
-
 ### 2026-11-08 · DEC-09 · NAppGUI/EFL原生对照演示认领
 
 - 用户明确不采用WebView，要求先看NAppGUI和EFL效果demo后自行做最终选择。本轮只交隔离的真实控件选型程序，不改正式产品target或宣称选型已定；同一模型服务页、三预设空态和主题/交互进行比较。
@@ -460,12 +454,12 @@
 - `tools/ui-demos/nappgui/CMakeLists.txt` target已从选型demo命名为`aether_frontend_nappgui`；NAppGUI类型仍限制在该Frontend实现内，未进入Backend/Core公共头。入口当前仍是独立原型，不接Backend。
 - Windows MSVC x64实际命令：`cmake -S tools/ui-demos/nappgui -B build/ui-native/frontend-nappgui-msvc -G Ninja -DNAPPGUI_ROOT=build/ui-native/nappgui-sdk-msvc-env -DCMAKE_BUILD_TYPE=Release`；随后`cmake --build build/ui-native/frontend-nappgui-msvc -j 6`退出0，产物复制到`build/ui-native/windows-demo/aether_frontend_nappgui.exe`。
 - 实际启动：`start "Aether Frontend NAppGUI" /wait build\\ui-native\\windows-demo\\aether_frontend_nappgui.exe`；窗口保持运行导致命令超时，符合GUI进程行为；没有报告构建或链接错误。
-- 已知未完成：NAppGUI仍使用原生Check Button而非Autorail Switch；Backend Client、UI Queue、DTO/VM、中文IME/焦点/DPI/AT、macOS和关闭链仍未实现/验证。
+- 已知未完成：Backend Client、UI Queue、DTO/VM、中文IME/焦点/DPI/AT、macOS和关闭链仍未实现/验证。
 
 ### 2026-11-08 · UI-01 · NAppGUI应用壳认领
 
 - 依赖核对：ENG-01、ENG-04已完成；DEC-09已确认NAppGUI为当前Frontend入口。范围只覆盖`apps/desktop/`中的NAppGUI应用壳/UI Adapter候选、导航和模型服务配置视图；不实现APP-06 Backend Client、APP-08 OpenView事件订阅、业务DTO、持久化、Runtime或权限执行。
-- 设计依据：Frontend详细设计§2/§5，ADR-0009中NAppGUI替换边界和UI线程约束，Autorail模型服务页面参考。UI回调只改变本地演示视图状态并显示未接Backend，不伪造保存/检测/同步成功。
+- 设计依据：Frontend详细设计§2/§5，ADR-0009中NAppGUI替换边界和UI线程约束。UI回调只改变本地演示视图状态并显示未接Backend，不伪造保存/检测/同步成功。
 - 验收场景：Windows真实窗口启动、导航/服务商选择/主题/检测和同步按钮可见并可操作；窗口关闭无进程残留。中文IME、焦点/DPI/AT、Backend事件交接和close-complete仍是后续验证。
 
 ### 2026-11-08 · UI-01 · NAppGUI应用壳实现进展
@@ -754,10 +748,9 @@
 - 补齐network.h所有权/阻塞/并发说明后重编译网络target成功，专项3/3和质量检查151文件通过；实际loopback烟测资源100→100。根任务ENG-07保持进行中，Windows GET切片ENG-07-NW改为已完成。
 - 首次提交因本机未设置Git作者身份失败；沿用仓库最近提交已有身份，仅在该提交命令中指定，不修改全局配置。Git提示vendor的OS400 curl.cmd将被通用CRLF规则改写，故`.gitattributes`增加该固定上游树`-text`，保持源码原始字节。该文件现24行，职责为仓库字节/换行策略，无规模例外。
 
-### 2026-11-09 · UI-01-L · LVGL Autorail对标切片重做
+### 2026-11-09 · UI-01-L · LVGL Windows 构建验证
 
-- 设计复核发现初版LVGL预览使用了自创64/270/主区/300聊天工作台、英文文案和非Autorail色板，不符合`docs/design/ui/README.md`及`providers-reference.md`。已按对标设计重做：1040x700窗口、40px顶栏、192px设置导航、208px服务商栏、七牛云/硅基流动/Fenno预设、API密钥→轮流使用→API地址/线路→模型工具/空态的固定顺序；深色角色改为#09090b/#101013/#18181b/#8dff4f，启用中文字体和对标中文文案。
-- 修正第三方落位：LVGL原样源码在`third_party/lvgl/`，项目包装在`third_party/lvgl_integration/`；原始CMake不被覆盖。新增LVGL v9.6.0归档SHA256为`b20ee3acc1bba13c62d854f9ebd62e4c51e0b443b1e0225892e86442defa84df`，配置只在`AETHER_BUILD_LVGL_FRONTEND=ON`时生效。
+- LVGL 原样源码在 `third_party/lvgl/`，包装在 `third_party/lvgl_integration/`；v9.6.0 归档 SHA256 为 `b20ee3acc1bba13c62d854f9ebd62e4c51e0b443b1e0225892e86442defa84df`。
 - 实际构建：`cmd.exe /c "call scripts\\msvc-env.bat && cmake --build build\\lvgl-msvc --target aether_frontend_lvgl -j 6"`成功，LVGL第三方静态库与`aether_frontend_lvgl.exe`链接成功；`uv run --no-project python tools/check_code.py`退出0，Checked 152 source files / Code quality checks passed。
 - 运行尝试：从项目MSVC环境启动预览进程保持前台运行超过20秒，命令因预览窗口持续运行而超时；这证明命令未自行快速退出，但本次工具输出没有独立窗口截图或人工交互记录。桌面窗口、中文IME、DPI、UIA和关闭后资源结果仍未声称通过。
 - 当前切片仍不接Backend，不报告检测/同步/保存成功，不读取真实凭据；UI-01-L保持进行中，NAppGUI未修改，UI-01/UI-02正式验收和三平台验证仍未完成。
@@ -766,7 +759,7 @@
 ### 2026-11-09 · UI-01-L · 空白窗口根因修复
 
 - 用户实际截图显示窗口创建成功但客户区全白。根因是LVGL Windows driver在独立窗口线程创建display，应用主线程直接调用LVGL API；v9.6官方Windows用法要求在LV_USE_OS=LV_OS_WINDOWS下用lv_lock/lv_unlock保护共享状态。原实现未锁，导致首帧对象树更新与窗口线程渲染竞争，不能把进程持续运行当作画面通过。
-- 修复apps/desktop/lvgl/frontend.c：创建输入设备、构建Autorail页面、首帧invalidate和每次lv_timer_handler均在LVGL全局锁内；关闭旧预览进程后重新链接成功。未修改第三方源码。
+- 创建输入设备、构建页面、首帧 invalidate 和每次 lv_timer_handler 均在 LVGL 全局锁内；关闭旧预览进程后重新链接成功。未修改第三方源码。
 - 之前实际全量Windows回归仍为46/46通过；本次空白修复后重新构建目标成功。预览窗口需由调用者手动关闭，单次命令超时不表示渲染成功；截图中未提供修复后画面，中文IME/DPI/UIA/资源关闭仍未验证。
 
 

@@ -14,7 +14,7 @@ ADR记录已发生的决策及原因，不把候选当批准清单。当前已�
 | [0006：有界容量基线](0006-bounded-capacity-baseline.md) | 已接受，工程起点 | 双限、保留/关闭、预算；后续模块逐项边界验证，不是吞吐/SLA |
 | [0007：权限模式与执行边界](0007-permission-enforcement-boundaries.md) | 已接受，语义决策 | OMP式直接执行、明确规则/复用/失效；不虚称OS沙箱 |
 | [0008：事务数据与配置](0008-data-and-configuration.md) | 已接受，§5 部分被0012替代 | SQLite3.54.1、CAS/一致备份、保存/生效分离；凭据后端现按0012 |
-| [0009：UI与主循环桥接](0009-ui-and-loop-bridge.md) | 提议，实测门槛未齐 | GTK4方向；WSL4.14.5基本窗口可运行，不冒充目标版本/三平台/IME/AT验收 |
+| [0009：UI与主循环桥接](0009-ui-and-loop-bridge.md) | 已接受，实测门槛未齐 | NAppGUI 正式入口；独立 LVGL 记录实验不替代三平台/IME/AT 验收 |
 | [0010：本地结构化诊断](0010-local-diagnostics.md) | 已接受，选型/语义 | 系统随机身份、JSONL/yyjson0.13.0、配额/查询；logger仍未实现 |
 | [0011：Runtime协议与顺序](0011-runtime-protocol-order.md) | 已接受，接入决策 | 首OMP18.18.0 RPCv2再Pi、调查目录/Native范围；真实握手非完整Adapter |
 | [0012：普通SQLite JSON凭据](0012-sqlite-credentials.md) | 已接受，用户明确选择 | OMP18.18.0式明文JSON/TEXT；部分替代0008§5与架构敏感存储规则，不改变授权/不回显；实现证据见ENG-07-C |

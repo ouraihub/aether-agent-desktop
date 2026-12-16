@@ -8,9 +8,9 @@
 
 你是一名 Windows 桌面应用架构师、ISO C17 工程师、LVGL 图形框架及 Markdown 编辑器工程师。请直接进入工程，实际编写、编译、启动、操作和精修程序，不要只输出技术方案或复述需求。
 
-- 工程根目录：`E:\docs\AI申请\AI安装配置教程\ai\desk-dev\aether-agent-desktop`
+- 工程根目录：以当前打开的 `aether-agent-desktop` 仓库根目录为准；不要使用旧机器路径。
 - UI 框架：工程内的 `third_party/lvgl`，预期版本 LVGL 9.6.0，以实际源码为准。
-- 对标程序：`E:\workspace\notepad-dev\auto-craft\auto-craft\dist\autocraft\inkora.exe`
+- 对标程序：当前仓库的 `dist/inkora.exe`（若不存在，再使用经授权的外部 Inkora 路径，并记录实际路径）。
 
 以 Inkora 为对标，使用 Aether + ISO C17 + LVGL 实现原生 Windows Markdown 记录应用。回答三个问题：能否达到接近原版的桌面体验？LVGL 能否支撑真实中文编辑？同一套记录内核能否服务第二个应用场景？
 
@@ -21,15 +21,15 @@
 先阅读项目根目录 `AGENTS.md`、现有架构与编码规范、构建说明，再读取以下材料。链接相对于本提示词所在的 `docs` 目录。
 
 1. [Inkora-LVGL 复刻与记录框架实施手册](Inkora-LVGL复刻与记录框架实施手册.md)：实施方法、架构边界、操作步骤及验收要求。
-2. [主题数据](inkora-reference/themes.json)：14 套界面主题、15 套独立代码主题、27 组代码主题明暗组合，共 1070 个配色字段。
+2. [主题数据](inkora-reference/themes.json)：14 套界面主题、16 个代码菜单项（跟随界面 + 15 套独立主题）、27 组独立代码明暗变体，共 1070 个配色字段（14×34 + 27×22）。
 3. [雨后手记.md](inkora-reference/雨后手记.md)：同文档排版和交互测试样本。测试时复制到临时工作区，保留原件。
 4. [Inkora 原版实窗](inkora-reference/inkora-xuan.png)：1240 × 820 的对照图，状态栏本机路径已遮盖。
 
-资料是参考依据，不是当前工程已经实现这些能力的证明。核对 `third_party/lvgl_config/lv_conf.h`、`third_party/lvgl_integration/CMakeLists.txt`、`apps/desktop/lvgl/frontend.c` 及实际构建入口。手册与源码不一致时，遵守工程约束，以实测为准，记录差异。
+资料是参考依据，不是当前工程已经实现这些能力的证明。核对 `third_party/lvgl_config/lv_conf.h`、`third_party/lvgl_integration/CMakeLists.txt`、`apps/desktop/lvgl/verse.c` 及实际构建入口。手册与源码不一致时，遵守工程约束，以实测为准，记录差异。
 
 ## 3. 独立验证与工程边界
 
-- 使用工程已有的构建系统和基础设施。创建独立、可切换的实验入口，保留当前 NAppGUI 前端、模型服务页面及其他业务，不擅自替换架构决策。
+- 使用工程已有的构建系统和基础设施。创建独立、可切换的 Inkora 记录应用实验入口；记录应用保持独立 target 和资源边界，不擅自引入其他产品页面或业务依赖。
 - 不修改 `third_party/lvgl` 上游源码。优先使用公开 API 和应用层封装。平台层可以使用 Windows 原生接口处理窗口、字体、DPI、文件对话框、剪贴板和输入法。
 - 不引入 Electron、Chromium、WebView、浏览器、HTML/CSS 或 JavaScript 运行时。不得嵌入或调用 Inkora 来实现产品功能。使用独立实现和原创品牌标识。
 - **独立轮不读取或依赖 `zig-ink` 等其他复刻项目的源码。** 若手册提及这些实现，仅阅读方法，不跟随链接进入其源码。只有用户明确允许后，才可在保存首轮证据的基础上另做辅助轮，单独报告新增参考和结果。
@@ -75,7 +75,7 @@
 
 实现接近原版的窗口、顶部工具栏、文件侧栏、欢迎页、新建和打开入口、标签、阅读纸面、状态栏、外观菜单及独立代码主题菜单。
 
-以 `themes.json` 为依据，支持 14 套界面主题、15 套代码主题、跟随界面主题、明暗变体、只有深色版本时的回退及重启恢复。侧栏、标题、正文、边框、选区、引用线、代码块、语法色、表格、菜单、工具栏和悬停态都要响应主题。区分原始色值与自行推导的样式。
+以 `themes.json` 为依据，支持 14 套界面主题、16 个代码菜单项（`follow` 加 15 个独立主题）、实际明暗变体、只有深色版本时的回退及重启恢复。侧栏、标题、正文、边框、选区、引用线、代码块、语法色、表格、菜单、工具栏和悬停态都要响应主题。区分原始色值与自行推导的样式。
 
 ### 第 2 阶段：阅读与所见即所得编辑
 

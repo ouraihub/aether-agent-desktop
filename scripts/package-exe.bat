@@ -13,7 +13,7 @@ call "%~dp0msvc-env.bat" || exit /b 1
 
 set "BUILD_DIR=build\package-lvgl"
 set "BIN_DIR=%BUILD_DIR%\apps\desktop\lvgl"
-set "EXE=aether_frontend_lvgl.exe"
+set "EXE=aether_inkora_lvgl.exe"
 set "ARCHIVE=aether-lvgl-x64.zip"
 
 echo [1/2] Building the Windows x64 LVGL preview...
@@ -21,8 +21,8 @@ cmake -S . -B "%BUILD_DIR%" -G Ninja ^
   -DCMAKE_C_COMPILER=cl ^
   -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded ^
-  -DAETHER_BUILD_LVGL_FRONTEND=ON || exit /b 1
-cmake --build "%BUILD_DIR%" --target aether_frontend_lvgl || exit /b 1
+  -DAETHER_BUILD_INKORA_LVGL=ON || exit /b 1
+cmake --build "%BUILD_DIR%" --target aether_inkora_lvgl -j 6 || exit /b 1
 
 echo [2/2] Packaging the preview and its license notices...
 if not exist "dist\" mkdir "dist" || exit /b 1
@@ -32,6 +32,7 @@ if exist "dist\%ARCHIVE%\" exit /b 1
   -C "%CD%\%BIN_DIR%" "%EXE%" ^
   -C "%CD%\third_party\lvgl" LICENCE.txt ^
   src/stdlib/builtin/LICENSE_SPRINTF.txt src/stdlib/builtin/LICENSE_TLSF.txt ^
+  src/libs/tiny_ttf/LICENSE.txt ^
   scripts/generators/built_in_font/font_license/Montserrat/OFL.txt ^
   scripts/generators/built_in_font/font_license/SourceHanSansSC/LICENSE.txt || exit /b 1
 copy /y "%BIN_DIR%\%EXE%" "dist\%EXE%" >nul || exit /b 1

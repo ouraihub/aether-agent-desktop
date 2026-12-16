@@ -123,7 +123,7 @@ scripts\build-msvc.bat
 scripts\package-exe.bat
 ```
 
-The script produces `dist\aether_frontend_lvgl.exe` and
+The script produces `dist\aether_inkora_lvgl.exe` and
 `dist\aether-lvgl-x64.zip`. Use the ZIP when sharing the preview so the
 license notices travel with it. Compiled intermediates are cleaned after
 packaging. Pass `--keep-cache` to retain them for incremental builds.

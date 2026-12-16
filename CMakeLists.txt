@@ -40,8 +40,8 @@ else()
     )
 endif()
 
-option(AETHER_BUILD_LVGL_FRONTEND
-    "Build the LVGL desktop Frontend preview target" OFF)
+option(AETHER_BUILD_INKORA_LVGL
+    "Build the independent Inkora Markdown record experiment" OFF)
 add_subdirectory(third_party)
 add_subdirectory(src/infrastructure/network)
 add_subdirectory(src/infrastructure/credentials)
@@ -480,9 +480,7 @@ option(AETHER_BUILD_NAPPGUI_FRONTEND
 if(AETHER_BUILD_NAPPGUI_FRONTEND)
     add_subdirectory(apps/desktop/nappgui)
 endif()
-option(AETHER_BUILD_VERSE_LVGL
-    "Build the independent Verse Markdown experiment" OFF)
-if(AETHER_BUILD_LVGL_FRONTEND OR AETHER_BUILD_VERSE_LVGL)
+if(AETHER_BUILD_INKORA_LVGL)
     add_subdirectory(apps/desktop/lvgl)
 endif()
 find_package(Python3 COMPONENTS Interpreter)
