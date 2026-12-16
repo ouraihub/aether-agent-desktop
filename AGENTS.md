@@ -35,6 +35,8 @@ Aether 是 Universal Agent Desktop：统一管理不同 Agent Runtime 的会话�
 
 所有编码任务必须先读 [工程规范](docs/CODING_STANDARDS.md) §3.4–3.5、§9.2：文件长度与职责、C 行宽及交付检查；这些规则不因任务较小而省略。
 
+设计与重构评审按 [工程规范](docs/CODING_STANDARDS.md) §3.3、§10.2 核对模块职责、接口可替换性、依赖方向及抽象的实际用途。
+
 按设计实施项目时，先读 [项目任务看板](docs/tasks/README.md)、当前阶段任务表和 [执行记录](docs/tasks/EXECUTION_LOG.md)。选择依赖已满足的任务并认领，实施后同步状态与真实验证证据；设计已写、编译通过或模拟通过均不能自动把产品任务标为已完成。
 新增模块、移动文件或调整CMake依赖前，必须先读 [代码落位规划](docs/design/CODE_LAYOUT.md)，按目录矩阵和决策树确定位置；不得在根 `src/` 下随意堆文件，不得创建未开始任务的空模块。完成报告列出文件落位、target依赖和模块边界。
 
