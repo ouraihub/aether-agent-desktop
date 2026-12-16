@@ -1,13 +1,14 @@
 #ifndef AETHER_BACKEND_CLIENT_H
 #define AETHER_BACKEND_CLIENT_H
 
-#include "aether/backend/backend.h"
-#include "aether/backend/request.h"
+#include "aether/foundation/id.h"
+#include "aether/foundation/status.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+typedef struct AetherBackend AetherBackend;
 typedef struct AetherBackendClient AetherBackendClient;
 
 typedef enum AetherBackendClientRequestState {
@@ -39,9 +40,6 @@ AetherStatus aether_backend_client_initialize(AetherBackendClient* client);
 AetherStatus aether_backend_client_start(AetherBackendClient* client);
 AetherStatus aether_backend_client_stop(AetherBackendClient* client);
 AetherStatus aether_backend_client_close(AetherBackendClient* client);
-AetherCoreState aether_backend_client_core_state(
-    const AetherBackendClient* client
-);
 
 AetherStatus aether_backend_client_submit(
     AetherBackendClient* client,

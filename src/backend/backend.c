@@ -96,17 +96,6 @@ AetherStatus aether_backend_close(AetherBackend* backend)
     return aether_core_close(backend->core);
 }
 
-AetherCoreState aether_backend_get_core_state(
-    const AetherBackend* backend
-)
-{
-    if (backend == NULL) {
-        return AETHER_CORE_STATE_CLOSED;
-    }
-
-    return aether_core_get_state(backend->core);
-}
-
 void aether_backend_destroy(AetherBackend* backend)
 {
     if (backend == NULL) {

@@ -420,6 +420,8 @@ Runtime原生工具沿其实际模式和协议执行，不人为逐工具再叠�
 
 ## 14. 当前进程内请求记录 API V1
 
+`include/aether/backend/client.h` 提供本地同步客户端接口，包含生命周期操作和请求记录操作。创建 Backend 时，装配方应显式包含 `backend.h`。已移除同步客户端和 Backend 上的 Core 状态查询，装配方如需查看 Core 生命周期，可使用其持有的 Core 句柄调用 `aether_core_get_state`。前端业务使用查询、命令和视图契约，见 §21–22 及相应命令和视图章节。
+
 实现入口为 `include/aether/backend/request.h`，仅用于同步请求记录管理，不是已接通业务的Command/Runtime执行接口。Backend实例仍借用Core，调用方必须串行化同一实例上的全部操作；无内部线程、回调、IO等待、deadline或隐式重试。它不替代 §10、§13 中待实现的异步和追踪合同。
 
 | 操作 | 输入/输出与状态 |

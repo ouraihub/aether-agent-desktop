@@ -17,9 +17,6 @@ AetherStatus aether_backend_initialize(AetherBackend* backend);
 AetherStatus aether_backend_start(AetherBackend* backend);
 AetherStatus aether_backend_stop(AetherBackend* backend);
 AetherStatus aether_backend_close(AetherBackend* backend);
-AetherCoreState aether_backend_get_core_state(
-    const AetherBackend* backend
-);
 void aether_backend_destroy(AetherBackend* backend);
 
 #ifdef __cplusplus

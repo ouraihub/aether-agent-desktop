@@ -1,4 +1,6 @@
 #include "aether/backend/client.h"
+#include "aether/backend/backend.h"
+#include "aether/backend/request.h"
 
 #include <stdlib.h>
 
@@ -112,16 +114,6 @@ AetherStatus aether_backend_client_close(AetherBackendClient* client)
         return AETHER_STATUS_INVALID_ARGUMENT;
     }
     return aether_backend_close(client->backend);
-}
-
-AetherCoreState aether_backend_client_core_state(
-    const AetherBackendClient* client
-)
-{
-    if (client == NULL) {
-        return AETHER_CORE_STATE_CLOSED;
-    }
-    return aether_backend_get_core_state(client->backend);
 }
 
 AetherStatus aether_backend_client_submit(

@@ -1,4 +1,6 @@
 #include "aether/backend/client.h"
+#include "aether/backend/backend.h"
+#include "aether/core/core.h"
 
 #include <assert.h>
 #include <stddef.h>
