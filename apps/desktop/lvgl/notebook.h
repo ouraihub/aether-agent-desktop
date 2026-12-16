@@ -13,6 +13,7 @@
 typedef struct Revision {
     char *text;
     int32_t cursor;
+    int32_t anchor;
 } Revision;
 
 /* Zero-initialized. Single owner. Text snapshots are UTF-8, LF, NUL-terminated.
@@ -23,6 +24,8 @@ typedef struct Note {
     Revision history[NOTE_HISTORY];
     int index, last;
     bool crlf, bom;
+    uint64_t change;
+    bool recovered;
 } Note;
 
 typedef enum NoteOperation { LOAD, SAVE, LIST } NoteOperation;
@@ -44,6 +47,8 @@ void note_clear(Note *note);
 bool note_start(Note *note, const char *source, bool template_note);
 const char *note_text(const Note *note);
 bool note_edit(Note *note, const char *text, int32_t cursor);
+/* Half-open Unicode scalar indices, normalized LF. On failure no mutation. */
+bool note_replace(Note *note, int32_t first, int32_t last, const char *value);
 bool note_step(Note *note, int direction);
 bool note_dirty(const Note *note);
 size_t note_offset(const char *text, int32_t position);

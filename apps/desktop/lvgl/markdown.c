@@ -6,6 +6,7 @@
 #include <lvgl/lvgl.h>
 
 #include "markdown.h"
+#include "paper.h"
 
 #define VERSE_SOURCE_MAX 16383U
 #define VERSE_TEXT_MAX (VERSE_SOURCE_MAX + 1U)
@@ -48,13 +49,14 @@ static lv_obj_t *make_block(lv_obj_t *parent, int32_t top, int32_t bottom)
     return block;
 }
 
-static void add_gap(lv_obj_t *document, int32_t height)
+static void add_gap(lv_obj_t *document, const char *line)
 {
     lv_obj_t *gap = lv_obj_create(document);
     lv_obj_remove_style_all(gap);
     lv_obj_set_scrollable(gap, false);
     lv_obj_set_width(gap, LV_PCT(100));
-    lv_obj_set_height(gap, height);
+    lv_obj_set_height(gap, 10);
+    paper_line(gap, line, 0);
     lv_obj_set_style_bg_opa(gap, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(gap, 0, 0);
 }
@@ -370,7 +372,7 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
         uint32_t length;
         const char *next = next_line(line, end, &length);
         if (length == 0) {
-            add_gap(document, 10);
+            add_gap(document, line);
             line = next;
             continue;
         }
@@ -482,5 +484,8 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
         verse_inline(block, line, length, fonts->body, fonts->bold,
                      theme->ink, theme, fonts->code);
         line = next;
+    }
+    if (!source_size || end[-1] == '\n') {
+        add_gap(document, end);
     }
 }

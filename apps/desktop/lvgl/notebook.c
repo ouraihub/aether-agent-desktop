@@ -73,6 +73,7 @@ bool note_edit(Note *note, const char *text, int32_t cursor)
     }
     if (strcmp(note_text(note), text) == 0) {
         note->history[note->index].cursor = cursor;
+        note->history[note->index].anchor = cursor;
         return true;
     }
     size_t size = strlen(text) + 1;
@@ -93,9 +94,30 @@ bool note_edit(Note *note, const char *text, int32_t cursor)
                 sizeof(Revision) * (NOTE_HISTORY - 1));
         --note->index;
     }
-    note->history[++note->index] = (Revision){copy, cursor};
+    note->history[++note->index] = (Revision){copy, cursor, cursor};
+    ++note->change;
     note->last = note->index;
     return true;
+}
+
+bool note_replace(Note *note, int32_t first, int32_t last, const char *value)
+{
+    const char *text = note_text(note);
+    if (first < 0 || first > last || last > note_length(text)) {
+        return false;
+    }
+    size_t start = note_offset(text, first);
+    const char *tail = text + note_offset(text, last);
+    size_t size = strlen(value);
+    size_t rest = strlen(tail);
+    char changed[NOTE_BYTES];
+    if (size >= sizeof(changed) - start - rest) {
+        return false;
+    }
+    memcpy(changed, text, start);
+    memcpy(changed + start, value, size);
+    memcpy(changed + start + size, tail, rest + 1);
+    return note_edit(note, changed, first + note_length(value));
 }
 
 bool note_step(Note *note, int direction)
@@ -105,11 +127,15 @@ bool note_step(Note *note, int direction)
         return false;
     }
     note->index = index;
+    ++note->change;
     return true;
 }
 
 bool note_dirty(const Note *note)
 {
+    if (note->recovered) {
+        return true;
+    }
     const char *p = note->baseline + (note->bom ? 3 : 0);
     const char *text = note_text(note);
     while (*p) {
@@ -160,6 +186,7 @@ NoteResult note_finish(Note *note, const NoteRequest *request)
         }
     } else {
         memcpy(note->baseline, request->bytes, strlen(request->bytes) + 1);
+        note->recovered = false;
     }
     memcpy(note->path, request->path, sizeof(note->path));
     return DONE;

@@ -1,0 +1,284 @@
+#include "shell.h"
+#include "paper.h"
+#include <stdio.h>
+#include <string.h>
+
+static Revision *current(VerseApp *app)
+{
+    Note *note = &app->tab->note;
+    return &note->history[note->index];
+}
+
+static void select_stop(VerseApp *app, int index, bool extend)
+{
+    Revision *rev = current(app);
+    rev->cursor = app->map->stops[index].pos;
+    if (!extend) {
+        rev->anchor = rev->cursor;
+    }
+    lv_obj_invalidate(app->document);
+    app->reveal = true;
+    paper_reveal(app);
+}
+
+static bool change(VerseApp *app, int first, int last, const char *value)
+{
+    if (!note_replace(&app->tab->note, first, last, value)) {
+        lv_label_set_text(app->status, "无法更改正文，请检查 16 KiB 限制");
+        return false;
+    }
+    app->goal_x = -1;
+    app->reveal = true;
+    app->preview = true;
+    return true;
+}
+
+static bool protected_gap(const char *text, int from, int to)
+{
+    const char *p = text + note_offset(text, from);
+    const char *end = text + note_offset(text, to);
+    for (; p < end; ++p) {
+        if (p[0] == '|' || !strncmp(p, "```", 3)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The two sides of hidden markup have different affinities. Removing a
+ * visible letter should not remove the closing ** or the following LF. */
+static void erase(VerseApp *app, int index, bool back)
+{
+    PaperMap *map = app->map;
+    Revision *rev = current(app);
+    int first = LV_MIN(rev->cursor, rev->anchor);
+    int last = LV_MAX(rev->cursor, rev->anchor);
+    if (first == last) {
+        int i = back ? index - 1 : index;
+        if (i < 0 || i + 1 >= map->used) {
+            return;
+        }
+        PaperStop *stop = &map->stops[i];
+        first = stop->pos;
+        last = map->stops[i + 1].pos;
+        if (stop->letter) {
+            last = first + 1;
+        } else if (protected_gap(rev->text, first, last)) {
+            return;
+        } else if (back && last > first + 1) {
+            ++first;
+        }
+    }
+    change(app, first, last, "");
+}
+
+void commit_input(VerseApp *app, const char *utf8)
+{
+    if (app->editor) {
+        source_commit(app, utf8);
+        return;
+    }
+    Revision *rev = current(app);
+    int from = LV_MIN(rev->cursor, rev->anchor);
+    int to = LV_MAX(rev->cursor, rev->anchor);
+    change(app, from, to, utf8);
+}
+
+static void character(VerseApp *app, wchar_t ch)
+{
+    if (IS_HIGH_SURROGATE(ch)) {
+        app->surrogate = ch;
+        return;
+    }
+    wchar_t input[] = {app->surrogate, ch, 0};
+    app->surrogate = 0;
+    if (ch < 32 || ch == 127) {
+        return;
+    }
+    char value[5];
+    int first = IS_LOW_SURROGATE(ch) && input[0] ? 0 : 1;
+    if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, input + first, -1,
+                            value, sizeof(value), NULL, NULL)) {
+        commit_input(app, value);
+    }
+}
+
+static bool navigate(VerseApp *app, WPARAM key)
+{
+    PaperMap *map = app->map;
+    Revision *rev = current(app);
+    int i = paper_index(map, rev->cursor);
+    PaperStop *at = &map->stops[i];
+    bool extend = GetKeyState(VK_SHIFT) < 0;
+    if (key == VK_UP || key == VK_DOWN) {
+        if (app->goal_x < 0) {
+            app->goal_x = at->x;
+        }
+        int step = key == VK_UP ? -1 : 1;
+        while (i >= 0 && i < map->used && map->stops[i].y == at->y) {
+            i += step;
+        }
+        if (i < 0 || i == map->used) {
+            return true;
+        }
+        PaperStop *target = &map->stops[i];
+        i = paper_nearest(map, app->goal_x, target->y + target->height / 2);
+    } else {
+        app->goal_x = -1;
+        switch (key) {
+            case VK_LEFT:
+            case VK_RIGHT:
+                if (!extend && rev->anchor != rev->cursor) {
+                    int anchor = paper_index(map, rev->anchor);
+                    i = key == VK_LEFT ? LV_MIN(i, anchor) : LV_MAX(i, anchor);
+                } else {
+                    i += key == VK_LEFT ? -1 : 1;
+                }
+                break;
+            case VK_HOME:
+            case VK_END: {
+                int step = key == VK_HOME ? -1 : 1;
+                while (i + step >= 0 && i + step < map->used &&
+                       (GetKeyState(VK_CONTROL) < 0 || map->stops[i + step].y == at->y)) {
+                    i += step;
+                }
+                break;
+            }
+            case VK_RETURN: commit_input(app, "\n"); return true;
+            case VK_BACK:
+            case VK_DELETE: erase(app, i, key == VK_BACK); return true;
+            case VK_ESCAPE: extend = false; break;
+            default: return false;
+        }
+    }
+    select_stop(app, LV_CLAMP(0, i, map->used - 1), extend);
+    return true;
+}
+
+static bool inside(lv_obj_t *obj, int x, int y)
+{
+    lv_area_t area;
+    lv_obj_get_coords(obj, &area);
+    return x >= area.x1 && x <= area.x2 && y >= area.y1 && y <= area.y2;
+}
+
+static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
+{
+    int x = (short)LOWORD(data), y = (short)HIWORD(data);
+    if (msg == WM_LBUTTONDOWN) {
+        if (!inside(app->paper, x, y) ||
+            (!lv_obj_is_hidden(app->format) && inside(app->format, x, y))) {
+            return false;
+        }
+        app->dragging = true;
+        app->goal_x = -1;
+    } else if (!app->dragging) {
+        return false;
+    }
+    lv_area_t doc;
+    lv_obj_get_coords(app->document, &doc);
+    int hit = paper_nearest(app->map, x - doc.x1, y - doc.y1);
+    select_stop(app, hit, msg != WM_LBUTTONDOWN || (key & MK_SHIFT));
+    app->dragging = msg != WM_LBUTTONUP;
+    Revision *rev = current(app);
+    bool tools = !app->dragging && rev->cursor != rev->anchor;
+    if (tools) {
+        int a = paper_index(app->map, rev->anchor);
+        int b = paper_index(app->map, rev->cursor);
+        PaperStop *top = &app->map->stops[LV_MIN(a, b)];
+        PaperStop *bottom = &app->map->stops[LV_MAX(a, b)];
+        lv_obj_get_coords(app->document, &doc);
+        int32_t tool_y = doc.y1 + top->y - 44;
+        if (tool_y < 46) {
+            tool_y = doc.y1 + bottom->y + bottom->height + 8;
+        }
+        tools = tool_y + 36 < app->height - 28 && top->y == bottom->y;
+        lv_obj_set_pos(app->format, LV_CLAMP(5, x - 100, app->width - 210), tool_y);
+    }
+    lv_obj_set_hidden(app->format, !tools);
+    return true;
+}
+
+bool paper_message(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
+{
+    if (msg != WM_CHAR && msg != WM_KEYDOWN && msg != WM_LBUTTONDOWN &&
+        msg != WM_MOUSEMOVE && msg != WM_LBUTTONUP && msg != WM_CAPTURECHANGED) {
+        return false;
+    }
+    bool handled = false;
+    lv_lock();
+    if (msg == WM_CAPTURECHANGED) {
+        app->dragging = false;
+    } else if (!app->transition && !app->menu && app->document && !app->editor) {
+        if (app->preview && msg != WM_CHAR) {
+            update_preview(app);
+        }
+        if (app->map->used) {
+            if (msg == WM_CHAR) {
+                character(app, (wchar_t)key);
+                handled = true;
+            } else if (msg == WM_KEYDOWN) {
+                handled = navigate(app, key);
+            } else {
+                handled = pointer(app, msg, key, data);
+            }
+            if (handled && (msg == WM_KEYDOWN || msg == WM_CHAR)) {
+                lv_obj_set_hidden(app->format, true);
+            }
+        }
+    }
+    lv_unlock();
+    if (handled && msg == WM_LBUTTONDOWN) {
+        SetCapture(app->window);
+    } else if (msg == WM_LBUTTONUP && GetCapture() == app->window) {
+        ReleaseCapture();
+    }
+    return handled;
+}
+
+void paper_command(VerseApp *app, Command command)
+{
+    Revision *rev = current(app);
+    int first = LV_MIN(rev->anchor, rev->cursor);
+    int last = LV_MAX(rev->anchor, rev->cursor);
+    char value[NOTE_BYTES];
+    if (command == SELECT_ALL) {
+        rev->anchor = 0;
+        rev->cursor = note_length(rev->text);
+        lv_obj_invalidate(app->document);
+    } else if (command == PASTE) {
+        if (paste_text(app->window, value)) {
+            commit_input(app, value);
+        } else {
+            lv_label_set_text(app->status, "无法粘贴，请检查格式和长度");
+        }
+    } else if (first != last) {
+        size_t a = note_offset(rev->text, first), b = note_offset(rev->text, last);
+        if (command == CUT || command == COPY) {
+            if (!copy_text(app->window, rev->text + a, (int)(b - a))) {
+                lv_label_set_text(app->status, "无法复制选区");
+            } else if (command == CUT) {
+                change(app, first, last, "");
+            }
+        } else if (command >= BOLD && command <= LINK) {
+            if (memchr(rev->text + a, '\n', b - a)) {
+                lv_label_set_text(app->status, "请在同一段内设置行内格式");
+                return;
+            }
+            static const char *const marks[] = {"**", "*", "~~", "`", "==", "["};
+            const char *left = marks[command - BOLD];
+            const char *right = command == LINK ? "](https://)" : left;
+            size_t l = strlen(left), r = strlen(right);
+            bool wrapped = b - a >= l + r && !memcmp(rev->text + a, left, l) &&
+                           !memcmp(rev->text + b - r, right, r);
+            int n = wrapped ? snprintf(value, sizeof(value), "%.*s",
+                                       (int)(b - a - l - r), rev->text + a + l) :
+                              snprintf(value, sizeof(value), "%s%.*s%s", left,
+                                       (int)(b - a), rev->text + a, right);
+            if (n > 0 && n < NOTE_BYTES && change(app, first, last, value)) {
+                current(app)->anchor = first;
+            }
+        }
+    }
+    lv_obj_set_hidden(app->format, true);
+}

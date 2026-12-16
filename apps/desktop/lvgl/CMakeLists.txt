@@ -18,9 +18,11 @@ file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/sample.h"
 include(palettes.cmake)
 
 add_library(verse_documents STATIC notebook.c)
-add_library(verse_storage STATIC files_win32.c)
+add_library(verse_storage STATIC files_win32.c recovery.c)
+target_link_libraries(verse_storage PRIVATE verse_documents)
 add_executable(aether_inkora_lvgl WIN32
-    verse.c window.c editor.c shell.c markdown.c inline.c fonts.c palettes.c)
+    verse.c window.c dialogs.c editor.c shell.c markdown.c inline.c fonts.c palettes.c
+    paper.c paper_input.c drafts.c)
 if(BUILD_TESTING)
     add_executable(verse_test ${PROJECT_SOURCE_DIR}/tests/e2e/verse_test.c)
     target_include_directories(verse_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -41,7 +43,7 @@ if(BUILD_TESTING)
 endif()
 target_include_directories(aether_inkora_lvgl PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(aether_inkora_lvgl PRIVATE verse_documents verse_storage
-    aether_lvgl comdlg32 shell32 ole32)
+    aether_lvgl comdlg32 shell32 ole32 imm32)
 target_compile_features(aether_inkora_lvgl PRIVATE c_std_17)
 foreach(target IN ITEMS verse_documents verse_storage aether_inkora_lvgl)
     target_compile_options(${target} PRIVATE /W4 /WX /utf-8)

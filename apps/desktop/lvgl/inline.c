@@ -1,4 +1,5 @@
 #include "markdown.h"
+#include "paper.h"
 #include <string.h>
 
 static bool ascii_digit(char value)
@@ -33,6 +34,9 @@ static void append_span(lv_obj_t *group, const char *text, uint32_t length,
                         const lv_font_t *font, uint32_t color, bool strike,
                         bool inline_code, const VerseTheme *theme)
 {
+    if (paper_span(group, text, length, font, color, strike, inline_code)) {
+        return;
+    }
     while (length != 0) {
         uint32_t part = length > 1023U ? 1023U : length;
         while (part && part < length && (text[part] & 0xc0) == 0x80) {
@@ -83,6 +87,7 @@ void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
     lv_obj_set_style_pad_all(group, 0, 0);
     lv_obj_set_style_pad_right(group, 2, 0);
     lv_spangroup_set_overflow(group, LV_SPAN_OVERFLOW_CLIP);
+    paper_line(group, text, length);
 
     uint32_t index = 0;
     uint32_t plain = 0;
@@ -180,6 +185,7 @@ void verse_code_line(lv_obj_t *row, const char *line, uint32_t length,
     lv_obj_set_style_text_color(group, lv_color_hex(theme->code_ink), 0);
     lv_obj_set_style_text_line_space(group, 4, 0);
     lv_spangroup_set_overflow(group, LV_SPAN_OVERFLOW_CLIP);
+    paper_line(group, line, length);
 
     uint32_t index = 0;
     while (index < length) {

@@ -3,74 +3,117 @@
 #include <stdio.h>
 #include <wchar.h>
 
-static bool selection(VerseApp *app, size_t *start, size_t *end)
+/* Half-open character ranges throughout the UI, including LF and blank lines. */
+typedef struct SourceRange {
+    int32_t first, last;
+} SourceRange;
+
+static int32_t caret(VerseApp *app)
 {
-    const char *text = note_text(&app->tab->note);
+    return (int32_t)lv_textarea_get_cursor_pos(app->editor);
+}
+
+static SourceRange selection(VerseApp *app)
+{
     lv_obj_t *label = lv_textarea_get_label(app->editor);
     uint32_t a = lv_label_get_text_selection_start(label);
     uint32_t b = lv_label_get_text_selection_end(label);
-    if (a == b || a == LV_LABEL_TEXT_SELECTION_OFF ||
-        b == LV_LABEL_TEXT_SELECTION_OFF) {
-        *start = note_offset(text, (int32_t)lv_textarea_get_cursor_pos(app->editor));
-        *end = *start;
-        return false;
+    if (a == b || a == LV_LABEL_TEXT_SELECTION_OFF || b == LV_LABEL_TEXT_SELECTION_OFF ||
+        LV_MAX(a, b) > (uint32_t)note_length(note_text(&app->tab->note))) {
+        int32_t cursor = caret(app);
+        return (SourceRange){cursor, cursor};
     }
-    *start = note_offset(text, (int32_t)LV_MIN(a, b));
-    *end = note_offset(text, (int32_t)LV_MAX(a, b));
-    return true;
+    return (SourceRange){(int32_t)LV_MIN(a, b), (int32_t)LV_MAX(a, b)};
 }
 
-static void restore_editor(VerseApp *app)
+static void select_to(VerseApp *app, int32_t anchor, bool tools)
+{
+    int32_t cursor = caret(app);
+    app->anchor = anchor;
+    if (cursor == anchor) {
+        lv_textarea_clear_selection(app->editor);
+        lv_obj_set_hidden(app->format, true);
+        return;
+    }
+    lv_obj_t *label = lv_textarea_get_label(app->editor);
+    lv_label_set_text_selection_start(label, (uint32_t)LV_MIN(cursor, anchor));
+    lv_label_set_text_selection_end(label, (uint32_t)LV_MAX(cursor, anchor));
+    lv_obj_set_hidden(app->format, !tools);
+    if (tools) {
+        lv_point_t point;
+        lv_label_get_letter_pos(label, (uint32_t)cursor, &point);
+        lv_area_t bounds;
+        lv_obj_get_coords(label, &bounds);
+        int32_t x = bounds.x1 + point.x - 100;
+        int32_t y = bounds.y1 + point.y - 42;
+        lv_obj_set_pos(app->format, LV_CLAMP(5, x, app->width - 210),
+                       LV_CLAMP(45, y, app->height - 45));
+    }
+}
+
+static void restore_editor(VerseApp *app, int32_t scroll)
 {
     Note *note = &app->tab->note;
+    const char *text = note_text(note);
+    int32_t length = note_length(text);
+    int32_t cursor = LV_CLAMP(0, note->history[note->index].cursor, length);
     app->restore = true;
-    lv_textarea_clear_selection(app->editor);
-    lv_obj_set_hidden(app->format, true);
-    lv_textarea_set_text(app->editor, note_text(note));
-    lv_textarea_set_cursor_pos(app->editor, note->history[note->index].cursor);
+    lv_textarea_set_text(app->editor, text);
+    /* set_text schedules a scroll to EOF. Cancel it before revealing the real caret. */
+    lv_obj_scroll_to(app->editor, 0, scroll, LV_ANIM_OFF);
+    lv_textarea_set_cursor_pos(app->editor, cursor);
+    select_to(app, cursor, false);
     app->restore = false;
     app->preview = true;
 }
 
-static void replace(VerseApp *app, size_t start, size_t end, const char *value)
+static bool replace(VerseApp *app, SourceRange range, const char *value)
 {
     Note *note = &app->tab->note;
-    const char *text = note_text(note);
-    size_t size = strlen(value);
-    size_t tail = strlen(text + end);
-    char changed[NOTE_BYTES];
-    if (start + size + tail >= sizeof(changed)) {
-        lv_label_set_text(app->status, "修改超出 16 KiB 限制");
-        return;
+    Revision *before = &note->history[note->index];
+    before->cursor = caret(app);
+    before->anchor = before->cursor == range.first ? range.last : range.first;
+    if (!note_replace(note, range.first, range.last, value)) {
+        lv_label_set_text(app->status, "无法修改，请检查 16 KiB 限制");
+        return false;
     }
-    memcpy(changed, text, start);
-    memcpy(changed + start, value, size + 1);
-    int32_t cursor = note_length(changed);
-    memcpy(changed + start + size, text + end, tail + 1);
-    if (note_edit(note, changed, cursor)) {
-        restore_editor(app);
-    } else {
-        lv_label_set_text(app->status, "无法分配编辑历史");
-    }
+    restore_editor(app, lv_obj_get_scroll_y(app->editor));
+    return true;
 }
 
-static void position_tools(VerseApp *app)
+static bool valid_commit(const char *utf8)
 {
-    lv_obj_t *area = app->editor;
-    if (!lv_textarea_text_is_selected(area)) {
-        lv_obj_set_hidden(app->format, true);
+    return utf8 && *utf8 &&
+           MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, NULL, 0) > 0;
+}
+
+static void commit_text(VerseApp *app, SourceRange range, const char *utf8)
+{
+    if (!strchr(utf8, '\r')) {
+        replace(app, range, utf8);
         return;
     }
-    lv_obj_t *label = lv_textarea_get_label(area);
-    lv_point_t point;
-    lv_label_get_letter_pos(label, lv_textarea_get_cursor_pos(area), &point);
-    lv_area_t bounds;
-    lv_obj_get_coords(label, &bounds);
-    int32_t x = bounds.x1 + point.x - 100;
-    int32_t y = bounds.y1 + point.y - 42;
-    lv_obj_set_pos(app->format, LV_CLAMP(5, x, app->width - 210),
-                   LV_CLAMP(45, y, app->height - 45));
-    lv_obj_set_hidden(app->format, false);
+    char normalized[NOTE_BYTES];
+    size_t n = 0;
+    for (; *utf8; ++utf8) {
+        if (*utf8 == '\r' && utf8[1] == '\n') {
+            continue;
+        }
+        if (n == sizeof(normalized) - 1) {
+            lv_label_set_text(app->status, "修改超出 16 KiB 限制");
+            return;
+        }
+        normalized[n++] = *utf8 == '\r' ? '\n' : *utf8;
+    }
+    normalized[n] = 0;
+    replace(app, range, normalized);
+}
+
+void source_commit(VerseApp *app, const char *utf8)
+{
+    if (app->editor && !app->restore && valid_commit(utf8)) {
+        commit_text(app, selection(app), utf8);
+    }
 }
 
 static void key_input(lv_event_t *event)
@@ -78,12 +121,16 @@ static void key_input(lv_event_t *event)
     VerseApp *app = lv_event_get_user_data(event);
     uint32_t key = lv_event_get_key(event);
     lv_obj_t *area = app->editor;
-    lv_obj_t *label = lv_textarea_get_label(area);
     if (key == LV_KEY_BACKSPACE || key == LV_KEY_DEL) {
-        size_t start, end;
-        if (selection(app, &start, &end)) {
-            replace(app, start, end, "");
+        SourceRange range = selection(app);
+        /* Native forward delete advances the caret before reporting INSERT. */
+        if (range.first == range.last && key == LV_KEY_DEL &&
+            range.last < note_length(note_text(&app->tab->note))) {
+            ++range.last;
+        }
+        if (range.first != range.last) {
             lv_event_stop_processing(event);
+            replace(app, range, "");
         }
         return;
     }
@@ -91,27 +138,63 @@ static void key_input(lv_event_t *event)
         key != LV_KEY_DOWN && key != LV_KEY_HOME && key != LV_KEY_END) {
         return;
     }
-    if (GetAsyncKeyState(VK_SHIFT) >= 0) {
-        lv_textarea_clear_selection(area);
-        lv_obj_set_hidden(app->format, true);
+    lv_event_stop_processing(event);
+    bool shift = GetAsyncKeyState(VK_SHIFT) < 0;
+    SourceRange range = selection(app);
+    int32_t cursor = caret(app);
+    int32_t anchor = cursor == range.first ? range.last : range.first;
+    if (!shift && range.first != range.last && (key == LV_KEY_LEFT || key == LV_KEY_RIGHT)) {
+        lv_textarea_set_cursor_pos(area, key == LV_KEY_LEFT ? range.first : range.last);
+    } else {
+        switch (key) {
+            case LV_KEY_LEFT: lv_textarea_cursor_left(area); break;
+            case LV_KEY_RIGHT: lv_textarea_cursor_right(area); break;
+            case LV_KEY_UP: lv_textarea_cursor_up(area); break;
+            case LV_KEY_DOWN: lv_textarea_cursor_down(area); break;
+            case LV_KEY_HOME: lv_textarea_set_cursor_pos(area, 0); break;
+            default:
+                lv_textarea_set_cursor_pos(area, note_length(note_text(&app->tab->note)));
+                break;
+        }
+    }
+    select_to(app, shift ? anchor : caret(app), true);
+}
+
+static void pointer_input(lv_event_t *event)
+{
+    lv_indev_t *device = lv_event_get_indev(event);
+    if (!device || lv_indev_get_type(device) != LV_INDEV_TYPE_POINTER) {
         return;
     }
-    if (!lv_textarea_text_is_selected(area)) {
-        app->anchor = (int32_t)lv_textarea_get_cursor_pos(area);
+    VerseApp *app = lv_event_get_user_data(event);
+    lv_obj_t *area = app->editor;
+    lv_event_code_t code = lv_event_get_code(event);
+    if (code == LV_EVENT_PRESSED) {
+        /* A vertical selection drag must not also pan the text underneath it. */
+        lv_obj_set_scroll_dir(area, LV_DIR_NONE);
+        lv_obj_stop_scroll_anim(area);
+    } else if (lv_obj_get_scroll_dir(area) != LV_DIR_NONE) {
+        return;
     }
-    switch (key) {
-        case LV_KEY_LEFT: lv_textarea_cursor_left(area); break;
-        case LV_KEY_RIGHT: lv_textarea_cursor_right(area); break;
-        case LV_KEY_UP: lv_textarea_cursor_up(area); break;
-        case LV_KEY_DOWN: lv_textarea_cursor_down(area); break;
-        case LV_KEY_HOME: lv_textarea_set_cursor_pos(area, 0); break;
-        default: lv_textarea_set_cursor_pos(area, LV_TEXTAREA_CURSOR_LAST); break;
+    bool done = code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST;
+    if (done) {
+        lv_obj_set_scroll_dir(area, LV_DIR_ALL);
     }
-    int32_t cursor = (int32_t)lv_textarea_get_cursor_pos(area);
-    lv_label_set_text_selection_start(label, (uint32_t)LV_MIN(cursor, app->anchor));
-    lv_label_set_text_selection_end(label, (uint32_t)LV_MAX(cursor, app->anchor));
-    position_tools(app);
-    lv_event_stop_processing(event);
+    /* LVGL updates its native selection only on PRESSING, not on button-up.
+     * Hit-test the final sample too, including drags starting on blank lines. */
+    lv_obj_t *label = lv_textarea_get_label(area);
+    lv_area_t bounds;
+    lv_obj_get_coords(label, &bounds);
+    lv_point_t point;
+    lv_indev_get_point(device, &point);
+    point.x = LV_CLAMP(bounds.x1, point.x, bounds.x2) - bounds.x1;
+    point.y -= bounds.y1;
+    uint32_t pos = lv_label_get_letter_on(label, &point, true);
+    if (code == LV_EVENT_PRESSING && pos == lv_textarea_get_cursor_pos(area)) {
+        return;
+    }
+    lv_textarea_set_cursor_pos(area, (int32_t)pos);
+    select_to(app, code == LV_EVENT_PRESSED ? caret(app) : app->anchor, done);
 }
 
 static void input(lv_event_t *event)
@@ -121,57 +204,81 @@ static void input(lv_event_t *event)
         return;
     }
     Note *note = &app->tab->note;
-    int32_t cursor = (int32_t)lv_textarea_get_cursor_pos(app->editor);
-    if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
-        lv_obj_t *label = lv_textarea_get_label(app->editor);
-        uint32_t start = lv_label_get_text_selection_start(label);
-        app->anchor = start == (uint32_t)cursor ?
-            (int32_t)lv_label_get_text_selection_end(label) : (int32_t)start;
-        position_tools(app);
-        return;
-    }
-    lv_obj_set_hidden(app->format, true);
+    int32_t cursor = caret(app);
     if (lv_event_get_code(event) == LV_EVENT_INSERT) {
-        note->history[note->index].cursor = cursor;
         const char *insert = lv_event_get_param(event);
-        /* Reject the unpaired high surrogate queued before the decoded scalar. */
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, insert, -1, NULL, 0)) {
+        /* The Windows driver queues a lone high surrogate before the scalar. */
+        if (!valid_commit(insert)) {
             lv_textarea_set_insert_replace(app->editor, "");
             return;
         }
-        size_t start, end;
-        if (selection(app, &start, &end)) {
-            replace(app, start, end, *insert == LV_KEY_DEL ? "" : insert);
+        SourceRange range = selection(app);
+        bool deletion = insert[0] == LV_KEY_DEL && !insert[1];
+        if (range.first != range.last || strchr(insert, '\r')) {
+            if (deletion) {
+                replace(app, range, "");
+            } else {
+                commit_text(app, range, insert);
+            }
             lv_textarea_set_insert_replace(app->editor, "");
-        } else if (*insert != LV_KEY_DEL &&
-                   strlen(note_text(note)) + strlen(insert) >= NOTE_BYTES) {
+        } else if (!deletion && strlen(insert) >= NOTE_BYTES - strlen(note_text(note))) {
             lv_textarea_set_insert_replace(app->editor, "");
             lv_label_set_text(app->status, "修改超出 16 KiB 限制");
+        } else {
+            /* Ordinary typing is applied by LVGL, then recorded once below. */
+            note->history[note->index].cursor = cursor;
+            note->history[note->index].anchor = cursor;
         }
-    } else {
-        const char *value = lv_textarea_get_text(app->editor);
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1,
-                                 NULL, 0) || !note_edit(note, value, cursor)) {
-            restore_editor(app);
-            lv_label_set_text(app->status, "无法应用输入");
-            app->preview = false;
-            return;
-        }
-        app->preview = true;
+        return;
     }
+    const char *value = lv_textarea_get_text(app->editor);
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, NULL, 0) ||
+        !note_edit(note, value, cursor)) {
+        restore_editor(app, lv_obj_get_scroll_y(app->editor));
+        lv_label_set_text(app->status, "无法应用输入");
+        return;
+    }
+    select_to(app, cursor, false);
+    app->preview = true;
 }
 
-static bool copy_text(HWND window, const char *text, int size)
+bool copy_text(HWND window, const char *text, int size)
 {
-    int length = MultiByteToWideChar(CP_UTF8, 0, text, size, NULL, 0);
-    HGLOBAL buffer = GlobalAlloc(GMEM_MOVEABLE, ((size_t)length + 1) * 2);
-    wchar_t *out = buffer ? GlobalLock(buffer) : NULL;
-    bool ok = false;
-    if (out) {
-        ok = length && MultiByteToWideChar(CP_UTF8, 0, text, size, out, length);
-        out[length] = 0;
-        GlobalUnlock(buffer);
+    if (size <= 0) {
+        return false;
     }
+    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, size, NULL, 0);
+    if (!length) {
+        return false;
+    }
+    size_t lines = 0;
+    for (int i = 0; i < size; ++i) {
+        if (text[i] == '\n') {
+            ++lines;
+        }
+    }
+    size_t count = (size_t)length + lines;
+    HGLOBAL buffer = GlobalAlloc(GMEM_MOVEABLE, (count + 1) * sizeof(wchar_t));
+    wchar_t *out = buffer ? GlobalLock(buffer) : NULL;
+    if (!out) {
+        if (buffer) {
+            GlobalFree(buffer);
+        }
+        return false;
+    }
+    bool ok = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, size, out, length) == length;
+    if (ok) {
+        /* CF_UNICODETEXT uses CRLF; the note always uses LF. */
+        out[count] = 0;
+        while (count > (size_t)length) {
+            wchar_t ch = out[--length];
+            out[--count] = ch;
+            if (ch == L'\n') {
+                out[--count] = L'\r';
+            }
+        }
+    }
+    GlobalUnlock(buffer);
     if (ok && OpenClipboard(window)) {
         ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, buffer);
         CloseClipboard();
@@ -183,7 +290,7 @@ static bool copy_text(HWND window, const char *text, int size)
     return false;
 }
 
-static bool paste_text(HWND window, char *value)
+bool paste_text(HWND window, char *value)
 {
     if (!OpenClipboard(window)) {
         return false;
@@ -193,50 +300,58 @@ static bool paste_text(HWND window, char *value)
     int n = 0;
     if (src) {
         size_t limit = GlobalSize(data) / sizeof(wchar_t);
-        if (wcsnlen_s(src, limit) < limit) {
-            n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, src, -1,
-                                    value, NOTE_BYTES, NULL, NULL);
+        /* Normalize before enforcing NOTE_BYTES: CRLF may exceed it on the clipboard. */
+        wchar_t normalized[NOTE_BYTES];
+        size_t used = 0;
+        for (size_t i = 0; i < limit && used < NOTE_BYTES; ++i) {
+            if (!src[i]) {
+                normalized[used] = 0;
+                n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, normalized, -1,
+                                        value, NOTE_BYTES, NULL, NULL);
+                break;
+            }
+            if (src[i] == L'\r' && i + 1 < limit && src[i + 1] == L'\n') {
+                continue;
+            }
+            normalized[used++] = src[i] == L'\r' ? L'\n' : src[i];
         }
         GlobalUnlock(data);
     }
     CloseClipboard();
-    if (!n) {
-        return false;
-    }
-    char *dest = value;
-    for (char *p = value; *p; ++p) {
-        if (*p != '\r' || p[1] != '\n') {
-            *dest++ = *p == '\r' ? '\n' : *p;
-        }
-    }
-    *dest = 0;
-    return true;
+    return n > 1;
 }
 
 void edit_command(VerseApp *app, Command command)
 {
     Note *note = &app->tab->note;
     const char *text = note_text(note);
-    size_t start, end;
-    bool selected = selection(app, &start, &end);
+    SourceRange range = selection(app);
     char value[NOTE_BYTES];
     if (command == SELECT_ALL) {
-        lv_obj_t *label = lv_textarea_get_label(app->editor);
-        lv_label_set_text_selection_start(label, 0);
-        lv_label_set_text_selection_end(label, (uint32_t)note_length(text));
-    } else if (command == PASTE) {
+        lv_textarea_set_cursor_pos(app->editor, note_length(text));
+        select_to(app, 0, true);
+        return;
+    }
+    if (command == PASTE) {
         if (paste_text(app->window, value)) {
-            replace(app, start, end, value);
+            replace(app, range, value);
         } else {
             lv_label_set_text(app->status, "无法粘贴，请检查格式和长度");
         }
-    } else if (selected && (command == COPY || command == CUT)) {
+        return;
+    }
+    if (range.first == range.last) {
+        return;
+    }
+    size_t start = note_offset(text, range.first);
+    size_t end = note_offset(text, range.last);
+    if (command == COPY || command == CUT) {
         if (!copy_text(app->window, text + start, (int)(end - start))) {
             lv_label_set_text(app->status, "无法复制选区");
         } else if (command == CUT) {
-            replace(app, start, end, "");
+            replace(app, range, "");
         }
-    } else if (selected && command >= BOLD && command <= LINK) {
+    } else if (command >= BOLD && command <= LINK) {
         static const char *const markers[] = {"**", "*", "~~", "`", "==", "["};
         const char *left = markers[command - BOLD];
         const char *right = command == LINK ? "](https://)" : left;
@@ -247,15 +362,10 @@ void edit_command(VerseApp *app, Command command)
                                    (int)(end - start - a - b), text + start + a) :
                           snprintf(value, sizeof(value), "%s%.*s%s",
                                    left, (int)(end - start), text + start, right);
-        if (n > 0 && n < NOTE_BYTES) {
-            replace(app, start, end, value);
-            lv_obj_t *label = lv_textarea_get_label(app->editor);
-            uint32_t cursor = lv_textarea_get_cursor_pos(app->editor);
-            uint32_t length = (uint32_t)note_length(value);
-            if (cursor >= length) {
-                lv_label_set_text_selection_start(label, cursor - length);
-                lv_label_set_text_selection_end(label, cursor);
-            }
+        if (n < 0 || n >= NOTE_BYTES) {
+            lv_label_set_text(app->status, "修改超出 16 KiB 限制");
+        } else if (replace(app, range, value)) {
+            select_to(app, range.first, true);
         }
     }
 }
@@ -265,14 +375,23 @@ void remember_view(VerseApp *app)
     if (app->tab && app->paper) {
         app->tab->scroll = lv_obj_get_scroll_y(app->paper);
     }
-    if (app->editor) {
+    if (app->tab && !app->editor) {
         Note *note = &app->tab->note;
-        note->history[note->index].cursor =
-            (int32_t)lv_textarea_get_cursor_pos(app->editor);
-        app->tab->source_scroll = lv_obj_get_scroll_y(app->editor);
-        lv_obj_t *label = lv_textarea_get_label(app->editor);
-        app->tab->selected_from = lv_label_get_text_selection_start(label);
-        app->tab->selected_to = lv_label_get_text_selection_end(label);
+        Revision *rev = &note->history[note->index];
+        app->tab->selected_from = (uint32_t)rev->anchor;
+        app->tab->selected_to = (uint32_t)rev->cursor;
+    }
+    if (app->tab && app->editor) {
+        Note *note = &app->tab->note;
+        note->history[note->index].cursor = caret(app);
+        lv_point_t scroll;
+        lv_obj_get_scroll_end(app->editor, &scroll);
+        app->tab->source_scroll = scroll.y;
+        SourceRange range = selection(app);
+        app->tab->selected_from = (uint32_t)range.first;
+        app->tab->selected_to = (uint32_t)range.last;
+        note->history[note->index].anchor = caret(app) == range.first ?
+            range.last : range.first;
     }
 }
 
@@ -281,8 +400,7 @@ void update_preview(VerseApp *app)
     app->preview = false;
     Note *note = &app->tab->note;
     if (app->document) {
-        verse_markdown_render(app->document, note_text(note), &app->theme,
-                              &app->store.fonts);
+        paper_render(app);
     }
     bool dirty = note_dirty(note);
     lv_label_set_text(app->marker, dirty ? "●" : "×");
@@ -297,15 +415,24 @@ void show_content(VerseApp *app)
 {
     lv_obj_t *editor = app->editor;
     lv_textarea_set_text_selection(editor, true);
-    restore_editor(app);
+    lv_textarea_set_cursor_click_pos(editor, false);
+    lv_obj_set_press_lock(editor, true);
+    lv_obj_t *label = lv_textarea_get_label(editor);
+    lv_obj_set_style_bg_color(label, lv_color_hex(app->theme.selection), LV_PART_SELECTED);
+    lv_obj_set_style_text_color(label, lv_color_hex(app->theme.ink), LV_PART_SELECTED);
+    restore_editor(app, app->tab->source_scroll);
     lv_obj_add_event_cb(editor, key_input, LV_EVENT_KEY | LV_EVENT_PREPROCESS, app);
-    lv_obj_add_event_cb(editor, input, LV_EVENT_RELEASED, app);
+    lv_obj_add_event_cb(editor, pointer_input, LV_EVENT_PRESSED, app);
+    lv_obj_add_event_cb(editor, pointer_input, LV_EVENT_PRESSING, app);
+    lv_obj_add_event_cb(editor, pointer_input, LV_EVENT_RELEASED, app);
+    lv_obj_add_event_cb(editor, pointer_input, LV_EVENT_PRESS_LOST, app);
     lv_obj_add_event_cb(editor, input, LV_EVENT_INSERT, app);
     lv_obj_add_event_cb(editor, input, LV_EVENT_VALUE_CHANGED, app);
     lv_group_focus_obj(editor);
-    if (app->tab->selected_from != app->tab->selected_to) {
-        lv_obj_t *label = lv_textarea_get_label(editor);
-        lv_label_set_text_selection_start(label, app->tab->selected_from);
-        lv_label_set_text_selection_end(label, app->tab->selected_to);
+    uint32_t a = app->tab->selected_from, b = app->tab->selected_to;
+    uint32_t cursor = lv_textarea_get_cursor_pos(editor);
+    if (a != b && LV_MAX(a, b) <= (uint32_t)note_length(note_text(&app->tab->note)) &&
+        (cursor == a || cursor == b)) {
+        select_to(app, (int32_t)(cursor == a ? b : a), false);
     }
 }

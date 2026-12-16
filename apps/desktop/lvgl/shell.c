@@ -284,6 +284,7 @@ static void page(VerseApp *app, lv_obj_t *frame)
 {
     VerseTheme *t = &app->theme;
     bool split = app->tab->mode == SPLIT_MODE;
+    format_bar(app);
     if (app->tab->mode != READ_MODE) {
         lv_obj_t *editor = lv_textarea_create(frame);
         app->editor = editor;
@@ -302,7 +303,6 @@ static void page(VerseApp *app, lv_obj_t *frame)
         lv_obj_set_style_bg_opa(editor, LV_OPA_20, LV_PART_SELECTED);
         lv_obj_set_style_text_color(editor, lv_color_hex(t->ink), LV_PART_SELECTED);
         lv_obj_set_style_border_color(editor, lv_color_hex(t->accent), LV_PART_CURSOR);
-        format_bar(app);
         show_content(app);
     }
     if (app->tab->mode != SOURCE_MODE) {
@@ -317,11 +317,17 @@ static void page(VerseApp *app, lv_obj_t *frame)
         lv_obj_set_flex_flow(doc, LV_FLEX_FLOW_COLUMN);
         lv_obj_align(doc, LV_ALIGN_TOP_MID, -5, 53);
         app->document = doc;
+        if (!split) {
+            paper_attach(app);
+        }
     }
     update_preview(app);
     lv_obj_update_layout(frame);
     if (app->paper) {
         lv_obj_scroll_to_y(app->paper, app->tab->scroll, LV_ANIM_OFF);
+        if (!split) {
+            paper_reveal(app);
+        }
     }
     if (app->editor) {
         lv_obj_scroll_to_y(app->editor, app->tab->source_scroll, LV_ANIM_OFF);
@@ -336,6 +342,9 @@ void show_shell(VerseApp *app)
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_user_data(screen, app);
     app->editor = app->document = app->paper = app->side = NULL;
+    app->dragging = false;
+    app->goal_x = -1;
+    app->surrogate = 0;
     app->preview = false;
     VerseTheme *t = &app->theme;
     fill(screen, t->chrome, 0);

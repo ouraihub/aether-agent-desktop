@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "sample.h"
+#include "paper.h"
 
 #include <lvgl/drivers/windows/lv_windows_display.h>
 #include <lvgl/drivers/windows/lv_windows_input.h>
@@ -46,6 +47,7 @@ static void close_tab(VerseApp *app)
     if (!app->tab || !allow_close(app, app->active)) {
         return;
     }
+    draft_discard(app, app->tab);
     note_clear(&app->tab->note);
     --app->count;
     memmove(app->tab, app->tab + 1,
@@ -84,6 +86,9 @@ static void dispatch(VerseApp *app, Command action)
                 return;
             }
         }
+        for (int i = 0; i < app->count; ++i) {
+            draft_discard(app, &app->tabs[i]);
+        }
         InterlockedExchange(&app->closing, 1);
         if (!PostMessageW(app->window, WM_APP + 1, 0, 0)) {
             InterlockedExchange(&app->closing, 0);
@@ -91,7 +96,7 @@ static void dispatch(VerseApp *app, Command action)
     } else if (action == CLOSE_TAB) {
         close_tab(app);
     } else if (action == NEW_NOTE) {
-        create_tab(app, "未命名.md", "", SOURCE_MODE);
+        create_tab(app, "未命名.md", "", READ_MODE);
     } else if (action == MEETING) {
         create_tab(app, "会议纪要.md", "# 会议纪要\n\n## 议题\n\n"
                    "## 决议\n\n## 待办事项\n\n- [ ] ", SPLIT_MODE);
@@ -99,7 +104,11 @@ static void dispatch(VerseApp *app, Command action)
         create_tab(app, "雨后手记.md", (const char *)sample, READ_MODE);
     } else if ((action == UNDO || action == REDO) && app->tab) {
         if (note_step(&app->tab->note, action == UNDO ? -1 : 1)) {
-            app->tab->selected_from = app->tab->selected_to = 0;
+            Note *note = &app->tab->note;
+            Revision *rev = &note->history[note->index];
+            app->tab->selected_from = (uint32_t)rev->anchor;
+            app->tab->selected_to = (uint32_t)rev->cursor;
+            app->reveal = true;
             app->refresh = true;
         }
     } else if (action == TOGGLE_SIDE) {
@@ -123,9 +132,13 @@ static void dispatch(VerseApp *app, Command action)
         Mode mode = action == TOGGLE_SPLIT ? SPLIT_MODE : SOURCE_MODE;
         app->tab->mode = app->tab->mode == mode ? READ_MODE : mode;
         app->refresh = true;
-    } else if (app->editor && action != DISMISS) {
+    } else if (app->tab && action != DISMISS) {
         lv_lock();
-        edit_command(app, action);
+        if (app->editor) {
+            edit_command(app, action);
+        } else {
+            paper_command(app, action);
+        }
         lv_unlock();
     }
 }
@@ -149,18 +162,33 @@ static void run(VerseApp *app)
             show_shell(app);
             app->refresh = false;
         }
+        app->transition = InterlockedCompareExchange(&app->closing, 0, 0) != 0;
         uint32_t delay = lv_timer_handler();
         if (app->preview) {
             update_preview(app);
         }
         Command action = (Command)InterlockedExchange(&app->command, NONE);
-        if (action || app->worker) {
+        if (app->draft_job && (action == QUIT || action == CLOSE_TAB)) {
+            queue_command(app, action);
+            action = NONE;
+        }
+        bool finished = app->worker && WaitForSingleObject(app->worker, 0) == WAIT_OBJECT_0;
+        if (action || finished) {
             remember_view(app);
+            app->transition = true;
         }
         lv_unlock();
+        if (action || finished) {
+            SendMessageW(app->window, WM_CANCELMODE, 0, 0);
+        }
+        if (!action && !InterlockedCompareExchange(&app->closing, 0, 0)) {
+            draft_tick(app);
+        }
         /* Dialogs, file requests and close prompts never hold the LVGL lock. */
         if (app->worker) {
-            complete_files(app);
+            if (finished) {
+                complete_files(app);
+            }
             if (action == QUIT) {
                 queue_command(app, QUIT);
             } else if (action && app->status && app->tab && !app->refresh) {
@@ -182,6 +210,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     (void)show;
     (void)args;
     static VerseApp app;
+    static PaperMap map;
+    app.map = &map;
+    app.transition = true;
     app.sidebar = true;
     app.refresh = true;
     verse_load_preferences(&app.ui, &app.code);
@@ -212,10 +243,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         dispatch(&app, SAMPLE);
     }
     LocalFree(options);
+    draft_restore(&app);
     run(&app);
     result = 0;
 cleanup:
     for (int i = 0; i < app.count; ++i) {
+        if (app.tabs[i].lease) {
+            CloseHandle(app.tabs[i].lease);
+        }
         note_clear(&app.tabs[i].note);
     }
     release_fonts(&app.store);

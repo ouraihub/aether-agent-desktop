@@ -35,6 +35,10 @@ typedef struct Tab {
     Mode mode;
     int32_t scroll, source_scroll;
     uint32_t selected_from, selected_to;
+    wchar_t draft_key[64];
+    HANDLE lease;
+    bool checkpoint;
+    uint64_t due, saved_change;
     char title[NOTE_PATH * 4];
 } Tab;
 
@@ -56,12 +60,30 @@ typedef struct VerseApp {
     lv_obj_t *screen, *paper, *document, *editor, *status, *marker, *side;
     lv_obj_t *format;
     int32_t anchor;
+    struct PaperMap *map;
+    struct DraftJob *draft_job;
+    bool dragging, reveal, transition;
+    int32_t goal_x;
+    wchar_t surrogate;
 } VerseApp;
 
 void load_fonts(FontStore *store);
 void release_fonts(FontStore *store);
 void show_shell(VerseApp *app);
 void show_content(VerseApp *app);
+void source_commit(VerseApp *app, const char *utf8);
+bool copy_text(HWND window, const char *text, int size);
+bool paste_text(HWND window, char *value);
+void paper_render(VerseApp *app);
+void paper_attach(VerseApp *app);
+void paper_reveal(VerseApp *app);
+bool paper_caret(VerseApp *app, lv_area_t *area);
+bool paper_message(VerseApp *app, UINT msg, WPARAM key, LPARAM data);
+void commit_input(VerseApp *app, const char *utf8);
+void paper_command(VerseApp *app, Command command);
+void draft_restore(VerseApp *app);
+void draft_tick(VerseApp *app);
+void draft_discard(VerseApp *app, Tab *tab);
 void remember_view(VerseApp *app);
 void edit_command(VerseApp *app, Command command);
 void update_preview(VerseApp *app);

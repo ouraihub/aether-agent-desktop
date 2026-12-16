@@ -1,8 +1,6 @@
 #include "shell.h"
-#include <commdlg.h>
+#include <imm.h>
 #include <lvgl/drivers/windows/lv_windows_input.h>
-#include <process.h>
-#include <shlobj.h>
 #include <wchar.h>
 
 static Command shortcut(WPARAM key)
@@ -26,9 +24,245 @@ static Command shortcut(WPARAM key)
     }
 }
 
+/* LVGL runs each Windows display's message pump on its own thread. Keep
+ * result matching there, never in the document or the LVGL key queue. */
+static __declspec(thread) struct {
+    bool active, cancelled;
+    wchar_t result[NOTE_BYTES];
+    int next, count;
+} ime;
+
+static bool input_caret(VerseApp *app, lv_area_t *caret)
+{
+    if (app->transition || app->menu) {
+        return false;
+    }
+    lv_obj_t *editor = app->editor;
+    if (!editor) {
+        return paper_caret(app, caret);
+    }
+    lv_group_t *group = lv_group_get_default();
+    if (!group || lv_group_get_focused(group) != editor ||
+        !lv_obj_has_class(editor, &lv_textarea_class) || lv_obj_is_disabled(editor) ||
+        !lv_obj_is_visible(editor)) {
+        return false;
+    }
+    lv_obj_t *label = lv_textarea_get_label(editor);
+    const lv_font_t *font = label ? lv_obj_get_style_text_font(label, LV_PART_MAIN) : NULL;
+    if (!font) {
+        return false;
+    }
+    lv_area_t text, bounds;
+    lv_point_t pos = {0};
+    lv_obj_get_coords(editor, &bounds);
+    /* Absolute label coordinates already include padding and scrolling. */
+    lv_obj_get_content_coords(label, &text);
+    uint32_t cursor = lv_textarea_get_cursor_pos(editor);
+    lv_label_get_letter_pos(label, cursor, &pos);
+    int32_t height = lv_font_get_line_height(font);
+    if (height <= 0 || bounds.y2 - bounds.y1 + 1 < height) {
+        return false;
+    }
+    /* At a full line's end LVGL wraps the insertion space to the next row. */
+    if (text.x1 + pos.x + lv_font_get_glyph_width(font, ' ', 0) > text.x2 &&
+        !lv_textarea_get_one_line(editor)) {
+        const char *value = lv_label_get_text(label);
+        char ch = value[note_offset(value, (int32_t)cursor)];
+        if (!ch || ch == '\n' || ch == '\r') {
+            pos.x = 0;
+            pos.y += height + lv_obj_get_style_text_line_space(label, LV_PART_MAIN);
+        }
+    }
+    int32_t x = LV_CLAMP(bounds.x1, text.x1 + pos.x, bounds.x2);
+    int32_t y = LV_CLAMP(bounds.y1, text.y1 + pos.y, bounds.y2 - height + 1);
+    lv_area_set(caret, x, y, x, y + height - 1);
+    return true;
+}
+
+static bool ime_rect(HWND window, const lv_area_t *area, RECT *client)
+{
+    /* At 100% zoom outside simulator mode LVGL already uses per-monitor
+     * client pixels. Translate, don't multiply by the monitor DPI again. */
+    POINT origin = {0};
+    RECT bounds;
+    if (!GetClientRect(window, &bounds) || !ClientToScreen(window, &origin) ||
+        !OffsetRect(&bounds, origin.x, origin.y)) {
+        return false;
+    }
+    RECT screen = {origin.x + area->x1, origin.y + area->y1,
+                   origin.x + area->x2 + 1, origin.y + area->y2 + 1};
+    return IntersectRect(client, &screen, &bounds) &&
+           OffsetRect(client, -origin.x, -origin.y);
+}
+
+static void position_ime(VerseApp *app)
+{
+    HWND window = app->window;
+    if (!IsWindow(window) || GetFocus() != window || ime.cancelled) {
+        return;
+    }
+    lv_area_t area;
+    lv_lock();
+    bool ready = input_caret(app, &area);
+    lv_unlock();
+    RECT caret;
+    if (!ready || !ime_rect(window, &area, &caret)) {
+        return;
+    }
+    HIMC context = ImmGetContext(window);
+    if (context) {
+        COMPOSITIONFORM composition = {0};
+        composition.dwStyle = CFS_POINT;
+        composition.ptCurrentPos = (POINT){caret.left, caret.top};
+        CANDIDATEFORM candidate = {0};
+        candidate.dwStyle = CFS_EXCLUDE;
+        candidate.ptCurrentPos = (POINT){caret.left, caret.bottom};
+        candidate.rcArea = caret;
+        /* Independent hints: unsupported styles leave placement to the IME. */
+        ImmSetCompositionWindow(context, &composition);
+        if (!ImmSetCandidateWindow(context, &candidate)) {
+            candidate.dwStyle = CFS_CANDIDATEPOS;
+            ImmSetCandidateWindow(context, &candidate);
+        }
+        ImmReleaseContext(window, context);
+    }
+}
+
+static void cancel_ime(HWND window)
+{
+    ime.count = 0;
+    if (ime.active) {
+        ime.active = false;
+        ime.cancelled = true;
+        HIMC context = IsWindow(window) ? ImmGetContext(window) : NULL;
+        if (context) {
+            ImmNotifyIME(context, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+            ImmReleaseContext(window, context);
+        }
+    }
+}
+
+static bool commit_ime(VerseApp *app)
+{
+    HWND window = app->window;
+    if (!IsWindow(window) || GetFocus() != window) {
+        return true;
+    }
+    HIMC context = ImmGetContext(window);
+    if (!context) {
+        return false;
+    }
+    ime.count = 0;
+    LONG bytes = ImmGetCompositionStringW(context, GCS_RESULTSTR, NULL, 0);
+    bool fits = bytes > 0 && bytes < (LONG)sizeof(ime.result) && bytes % 2 == 0;
+    bool read = fits && ImmGetCompositionStringW(context, GCS_RESULTSTR, ime.result,
+                                                  (DWORD)bytes) == bytes;
+    ImmReleaseContext(window, context);
+    if (!read) {
+        return bytes >= 0 && !fits;
+    }
+    char utf8[NOTE_BYTES];
+    int units = bytes / (int)sizeof(wchar_t);
+    int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, ime.result,
+                                     units, utf8, NOTE_BYTES - 1, NULL, NULL);
+    ime.next = 0;
+    ime.count = units;
+    if (length && !wmemchr(ime.result, 0, (size_t)units)) {
+        utf8[length] = 0;
+        lv_area_t caret;
+        lv_lock();
+        if (input_caret(app, &caret)) {
+            commit_input(app, utf8);
+        }
+        lv_unlock();
+    }
+    return true;
+}
+
+static LRESULT composition(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
+{
+    HWND window = app->window;
+    if (msg == WM_IME_SETCONTEXT) {
+        /* The driver passes wParam twice here, losing the system UI flags. */
+        if (key) {
+            data |= (LPARAM)(ISC_SHOWUICOMPOSITIONWINDOW | ISC_SHOWUICANDIDATEWINDOW);
+        }
+        return DefWindowProcW(window, msg, key, data);
+    }
+    if (msg == WM_IME_STARTCOMPOSITION) {
+        ime.count = 0;
+        ime.cancelled = false;
+        ime.active = true;
+        /* The driver sets an initial position, including (0,0) for paper. */
+        LRESULT result = CallWindowProcW(app->driver, window, msg, key, data);
+        position_ime(app);
+        return result;
+    }
+    if (ime.cancelled) {
+        return 0;
+    }
+    if ((data & GCS_RESULTSTR) && commit_ime(app)) {
+        /* Never ask DefWindowProc to emit the same result as WM_IME_CHAR.
+         * A single message can also begin the next preedit. */
+        data &= ~(LPARAM)(GCS_RESULTSTR | GCS_RESULTCLAUSE |
+                          GCS_RESULTREADSTR | GCS_RESULTREADCLAUSE);
+        if (!(data & GCS_COMPSTR)) {
+            return 0;
+        }
+    }
+    if (data & GCS_COMPSTR) {
+        ime.active = true;
+    }
+    position_ime(app);
+    return CallWindowProcW(app->driver, window, msg, key, data);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM data)
 {
     VerseApp *app = GetPropW(window, L"Verse.Owner");
+    if (!app || !app->driver) {
+        return DefWindowProcW(window, msg, key, data);
+    }
+    if (msg == WM_IME_SETCONTEXT || msg == WM_IME_STARTCOMPOSITION ||
+        msg == WM_IME_COMPOSITION) {
+        return composition(app, msg, key, data);
+    }
+    if (msg == WM_IME_ENDCOMPOSITION) {
+        ime.active = false;
+    }
+    if (msg == WM_IME_CHAR && ime.cancelled) {
+        return 0;
+    }
+    if (msg == WM_KILLFOCUS || msg == WM_CANCELMODE || msg == WM_CLOSE ||
+        msg == WM_DESTROY || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
+        msg == WM_NCLBUTTONDOWN || msg == WM_MBUTTONDOWN) {
+        cancel_ime(window);
+    }
+    if (ime.active && (msg == WM_CHAR ||
+        ((msg == WM_KEYDOWN || msg == WM_KEYUP) &&
+         (key == VK_RETURN || key == VK_BACK || key == VK_DELETE ||
+          (key >= VK_LEFT && key <= VK_DOWN))))) {
+        return 0;
+    }
+    if (msg == WM_KEYDOWN) {
+        ime.count = 0;
+        ime.cancelled = false;
+        if (ime.active && (key == VK_ESCAPE || key == VK_TAB)) {
+            cancel_ime(window);
+            if (key == VK_ESCAPE) {
+                return 0;
+            }
+        }
+    }
+    /* Some IMEs echo UTF-16 even after the result was consumed. Match only
+     * that sequence; a new key or the first mismatch ends suppression. */
+    if ((msg == WM_CHAR || msg == WM_IME_CHAR) && ime.next < ime.count) {
+        if (key == (WPARAM)ime.result[ime.next]) {
+            ++ime.next;
+            return 0;
+        }
+        ime.count = 0;
+    }
     if (msg == WM_CLOSE) {
         InterlockedExchange(&app->command, QUIT);
         return 0;
@@ -80,6 +314,17 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
         limits->ptMinTrackSize = (POINT){680, 530};
         return 0;
     }
+    if (msg == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0) {
+        Command command = shortcut(key);
+        if (command != NONE) {
+            cancel_ime(window);
+            queue_command(app, command);
+            return 0;
+        }
+    }
+    if (paper_message(app, msg, key, data)) {
+        return 0;
+    }
     /* The Windows driver samples the last mouse move, not the position in
      * the button message. Keep click coordinates correct even on touch. */
     if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) {
@@ -96,13 +341,6 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
     if (msg == WM_KEYDOWN && key == VK_ESCAPE) {
         queue_command(app, DISMISS);
         return 0;
-    }
-    if (msg == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0) {
-        Command command = shortcut(key);
-        if (command != NONE) {
-            queue_command(app, command);
-            return 0;
-        }
     }
     if (msg == WM_MOUSEWHEEL) {
         lv_lock();
@@ -133,134 +371,3 @@ bool bind_window(VerseApp *app)
            SetWindowLongPtrW(app->window, GWLP_WNDPROC, (LONG_PTR)window_proc);
 }
 
-static bool choose_path(HWND owner, NoteRequest *request)
-{
-    if (request->operation == LIST) {
-        BROWSEINFOW browse = {0};
-        browse.hwndOwner = owner;
-        browse.lpszTitle = L"打开 Markdown 文件夹";
-        browse.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-        PIDLIST_ABSOLUTE item = SHBrowseForFolderW(&browse);
-        bool ok = item && SHGetPathFromIDListW(item, request->path);
-        CoTaskMemFree(item);
-        return ok;
-    }
-    OPENFILENAMEW dialog = {0};
-    dialog.lStructSize = sizeof(dialog);
-    dialog.hwndOwner = owner;
-    dialog.lpstrFile = request->path;
-    dialog.nMaxFile = NOTE_PATH;
-    dialog.lpstrDefExt = L"md";
-    dialog.lpstrFilter = L"Markdown\0*.md;*.markdown\0";
-    dialog.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
-    if (request->operation == LOAD) {
-        dialog.Flags |= OFN_FILEMUSTEXIST;
-        return GetOpenFileNameW(&dialog) != 0;
-    }
-    dialog.lpstrTitle = L"另存为新的 Markdown 文件";
-    return GetSaveFileNameW(&dialog) != 0;
-}
-
-static unsigned __stdcall run_request(void *data)
-{
-    note_execute(data);
-    return 0;
-}
-
-static void notify(VerseApp *app, NoteResult result)
-{
-    static const wchar_t *const messages[] = {
-        L"", L"文件已变更或目标已存在。请另存为新文件。",
-        L"无法访问文件，请检查路径和权限。",
-        L"请选择 UTF-8 Markdown 文件，请勿混用换行格式。",
-        L"超出限制：正文须小于 16 KiB，最多 64 个文件、6 个标签。"
-    };
-    MessageBoxW(app->window, messages[result], L"Verse", MB_ICONWARNING);
-}
-
-void handle_files(VerseApp *app, Command command)
-{
-    NoteRequest *req = &app->request;
-    req->path[0] = 0;
-    req->operation = LOAD;
-    if (command >= FILE_ID) {
-        int i = (int)command - FILE_ID;
-        if (i >= app->folder.count || swprintf_s(req->path, NOTE_PATH,
-            L"%ls\\%ls", app->folder.path, app->folder.files[i]) < 0) {
-            notify(app, LIMIT);
-            return;
-        }
-    } else if (command == OPEN_DIR) {
-        req->operation = LIST;
-    } else if (command == SAVE_FILE || command == SAVE_AS) {
-        if (!app->tab) {
-            return;
-        }
-        req->operation = SAVE;
-        if (command == SAVE_FILE) {
-            memcpy(req->path, app->tab->note.path, sizeof(req->path));
-        }
-    }
-    if (!req->path[0] && !choose_path(app->window, req)) {
-        return;
-    }
-    if (req->operation == LOAD) {
-        for (int i = 0; i < app->count; ++i) {
-            if (!_wcsicmp(req->path, app->tabs[i].note.path)) {
-                app->active = i;
-                app->tab = &app->tabs[i];
-                app->refresh = true;
-                return;
-            }
-        }
-        if (app->count == TAB_COUNT) {
-            notify(app, LIMIT);
-            return;
-        }
-    } else if (req->operation == SAVE && !note_prepare(&app->tab->note, req)) {
-        notify(app, LIMIT);
-        return;
-    }
-    app->worker = (HANDLE)_beginthreadex(NULL, 0, run_request, req, 0, NULL);
-    if (!app->worker) {
-        notify(app, IO_ERROR);
-    }
-}
-
-void complete_files(VerseApp *app)
-{
-    if (WaitForSingleObject(app->worker, 0) != WAIT_OBJECT_0) {
-        return;
-    }
-    CloseHandle(app->worker);
-    app->worker = NULL;
-    NoteRequest *req = &app->request;
-    if (req->result != DONE) {
-        notify(app, req->result);
-        return;
-    }
-    if (req->operation == LIST) {
-        app->folder.count = req->count;
-        memcpy(app->folder.path, req->path, sizeof(req->path));
-        memcpy(app->folder.files, req->files, (size_t)req->count * sizeof(req->files[0]));
-        app->sidebar = true;
-    } else {
-        int i = req->operation == LOAD ? app->count : app->active;
-        Tab *tab = &app->tabs[i];
-        NoteResult result = note_finish(&tab->note, req);
-        if (result != DONE) {
-            notify(app, result);
-            return;
-        }
-        const wchar_t *name = wcsrchr(req->path, L'\\');
-        if (!WideCharToMultiByte(CP_UTF8, 0, name + 1, -1, tab->title,
-                                 sizeof(tab->title), NULL, NULL)) {
-            notify(app, INVALID_TEXT);
-        }
-        if (req->operation == LOAD) {
-            app->active = app->count++;
-            app->tab = tab;
-        }
-    }
-    app->refresh = true;
-}
