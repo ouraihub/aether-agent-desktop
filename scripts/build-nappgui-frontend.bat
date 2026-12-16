@@ -1,6 +1,8 @@
 @echo off
-setlocal
-cd /d "%~dp0.."
+setlocal EnableExtensions DisableDelayedExpansion
+if not "%~2"=="" goto usage
+if not "%~1"=="" if /i not "%~1"=="--clean-after" goto usage
+cd /d "%~dp0.." || exit /b 1
 
 call "%~dp0msvc-env.bat"
 if errorlevel 1 exit /b 1
@@ -22,10 +24,21 @@ if errorlevel 1 exit /b 1
 cmake --build "%BUILD_DIR%" --target aether_frontend_nappgui -j 6
 if errorlevel 1 exit /b 1
 
-if not exist "build\ui-native\windows-demo" mkdir "build\ui-native\windows-demo"
+if not exist "build\ui-native\windows-demo\" mkdir "build\ui-native\windows-demo" || exit /b 1
 copy /Y "%BUILD_DIR%\apps\desktop\nappgui\aether_frontend_nappgui.exe" ^
   "build\ui-native\windows-demo\aether_frontend_nappgui.exe" >nul
 if errorlevel 1 exit /b 1
 
 echo Built build\ui-native\windows-demo\aether_frontend_nappgui.exe
+if /i "%~1"=="--clean-after" (
+  cmake --build "%BUILD_DIR%" --target clean || goto cleanup_failed
+)
 exit /b 0
+
+:cleanup_failed
+echo ERROR: Preview EXE is available in build\ui-native\windows-demo, but build cleanup failed. 1>&2
+exit /b 1
+
+:usage
+echo Usage: %~nx0 [--clean-after] 1>&2
+exit /b 2

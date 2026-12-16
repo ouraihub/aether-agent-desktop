@@ -127,6 +127,10 @@ scripts\build-nappgui-frontend.bat
 start build\ui-native\windows-demo\aether_frontend_nappgui.exe
 ```
 
+Run `scripts\build-nappgui-frontend.bat --clean-after` to remove compiled
+build outputs after the preview EXE is copied. The CMake configuration and
+NAppGUI SDK remain available for the next build.
+
 Set `NAPPGUI_ROOT` before running the wrapper if the SDK is outside the default
 `build\ui-native\nappgui-sdk-msvc-env` directory. This Frontend prototype is
 not yet connected to Backend/Core business APIs and does not save credentials
