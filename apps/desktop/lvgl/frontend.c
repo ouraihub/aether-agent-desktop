@@ -1,6 +1,6 @@
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdint.h>
+#include <windows.h>
 
 #include <lvgl/lvgl.h>
 #include <lvgl/drivers/windows/lv_windows_display.h>
@@ -299,8 +299,13 @@ static void build_page(App *app)
     add_detail(app, body);
 }
 
-int main(void)
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance,
+                    PWSTR command_line, int show_command)
 {
+    (void)instance;
+    (void)previous_instance;
+    (void)command_line;
+    (void)show_command;
     App app = {0};
     app.dark = true;
     lv_init();
@@ -317,9 +322,12 @@ int main(void)
     build_page(&app);
     lv_obj_invalidate(app.screen);
     lv_unlock();
-    (void)puts("aether_frontend_lvgl: Autorail provider preview ready");
-    while (lv_display_get_next(NULL) != NULL) {
+    for (;;) {
         lv_lock();
+        if (lv_display_get_next(NULL) == NULL) {
+            lv_unlock();
+            break;
+        }
         uint32_t wait_ms = lv_timer_handler();
         lv_unlock();
         if (wait_ms == LV_NO_TIMER_READY) wait_ms = 33;

@@ -1,3 +1,4 @@
 build/
+/dist/
 __cmake_systeminformation/
 third_party/lvgl-v9.6.0.tar.gz

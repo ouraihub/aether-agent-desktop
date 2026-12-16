@@ -3,7 +3,7 @@ if(NOT WIN32)
     return()
 endif()
 
-add_executable(aether_frontend_lvgl frontend.c)
+add_executable(aether_frontend_lvgl WIN32 frontend.c)
 target_link_libraries(aether_frontend_lvgl PRIVATE aether_lvgl)
 target_compile_features(aether_frontend_lvgl PRIVATE c_std_17)
 target_compile_options(aether_frontend_lvgl PRIVATE /W4 /WX /utf-8)

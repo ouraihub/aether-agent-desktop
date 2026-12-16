@@ -117,6 +117,17 @@ scripts\build-msvc.bat
 ```
 
 
+### Package the LVGL preview on Windows
+
+```bat
+scripts\package-exe.bat
+```
+
+The script produces `dist\aether_frontend_lvgl.exe` and
+`dist\aether-lvgl-x64.zip`. Use the ZIP when sharing the preview so the
+license notices travel with it. Compiled intermediates are cleaned after
+packaging. Pass `--keep-cache` to retain them for incremental builds.
+
 ### NAppGUI Frontend on Windows 11
 
 The current desktop Frontend uses NAppGUI. Build the SDK separately with

@@ -14,11 +14,10 @@ cmake --build build\lvgl-msvc --target aether_frontend_lvgl -j 6
 ```
 
 Run the executable from the MSVC environment established by
-`scripts\msvc-env.bat`. It opens the LVGL Windows application-mode window and
-prints a `preview` marker. The window is a 1040x700 Autorail-aligned model-
-service settings page: 40px top bar, 192px settings navigation, 208px provider
-rail, and provider details in the exact order used by
-`docs/design/ui/providers-reference.md`.
+`scripts\msvc-env.bat`. The 1040x700 Windows preview opens without a console.
+The model-service settings page follows the Autorail layout with a 40px top
+bar, 192px settings navigation, and 208px provider rail. Provider details
+follow `docs/design/ui/providers-reference.md`.
 
 It demonstrates the three default providers, empty API-key state, endpoint and
 route fields, model search/tools/empty state, Chinese text, resize, and close.
