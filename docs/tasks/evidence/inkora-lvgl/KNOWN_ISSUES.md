@@ -1,6 +1,6 @@
 # Inkora LVGL 对照与排错
 
-构建命令、快捷键和限制见 [Verse 说明](../../../../apps/desktop/lvgl/README.md)。原版为 `dist/inkora.exe`；复刻版为 `dist/aether_inkora_lvgl.exe`。后者可加 `--sample`，直接打开内置的《雨后手记》副本。保存请使用临时目录下的新文件名。
+构建命令、快捷键和限制见 [Verse 说明](../../../../apps/desktop/lvgl/README.md)。原版为 `dist/inkora.exe`；复刻版为 `dist/verse.exe`（ZIP 内同名）。后者可加 `--sample`，直接打开内置的《雨后手记》副本。保存请使用临时目录下的新文件名。
 
 ## 无窗口或截图空白
 

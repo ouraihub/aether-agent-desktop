@@ -66,7 +66,7 @@ powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass `
   -File .\scripts\capture-lvgl-window.ps1 -Start -StopAfterCapture -ClientWidth 1240 -ClientHeight 820
 ```
 
-复刻端脚本默认指向 Debug 目录，发布版可传 `-Executable .\dist\aether_inkora_lvgl.exe`。启动程序加 `--sample` 直接进样本；已运行时不传 `-Start` 即可截图。Bash 调用 PowerShell 用 `-File scripts/inspect-inkora.ps1`，不要让反斜杠或 `$变量` 被外层 shell 吃掉。先看 `TITLE`、`CLIENT_SIZE`、`DPI` 和图像内容；物理像素相同不代表 DPI 相同。若 Debug 版无窗口，先检查 `dumpbin /dependents` 是否依赖仅开发环境提供的 `VCRUNTIME140D.dll` 或 `ucrtbased.dll`。本目标与 LVGL 一起静态链接 MSVC 运行库。
+复刻端脚本默认指向 Debug 目录，发布版可传 `-Executable .\dist\verse.exe`。启动程序加 `--sample` 直接进样本；已运行时不传 `-Start` 即可截图。Bash 调用 PowerShell 用 `-File scripts/inspect-inkora.ps1`，不要让反斜杠或 `$变量` 被外层 shell 吃掉。先看 `TITLE`、`CLIENT_SIZE`、`DPI` 和图像内容；物理像素相同不代表 DPI 相同。若 Debug 版无窗口，先检查 `dumpbin /dependents` 是否依赖仅开发环境提供的 `VCRUNTIME140D.dll` 或 `ucrtbased.dll`。本目标与 LVGL 一起静态链接 MSVC 运行库。
 
 参考样本必须复制到临时目录，不改原文件：
 

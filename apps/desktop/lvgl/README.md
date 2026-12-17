@@ -11,9 +11,9 @@ build\inkora-lvgl\apps\desktop\lvgl\aether_inkora_lvgl.exe --sample
 ```
 
 Omit `--sample` for the welcome page. `scripts\package-exe.bat` produces
-`dist\aether_inkora_lvgl.exe` and `dist\aether-lvgl-x64.zip`. Neither needs a
-checkout or the reference EXE. The sample and palettes are derived at build
-time. System fonts are mapped locally, not redistributed.
+`dist\verse.exe` and `dist\aether-lvgl-x64.zip` (the ZIP contains `verse.exe`).
+Neither needs a checkout or the reference EXE. The sample and palettes are
+built locally. System fonts are mapped locally, not redistributed.
 
 - Open the sample from the welcome page. `</>` switches between source and
   paper; `[|]` toggles source plus preview. Click a heading or paragraph on

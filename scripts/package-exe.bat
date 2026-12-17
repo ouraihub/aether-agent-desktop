@@ -13,7 +13,9 @@ call "%~dp0msvc-env.bat" || exit /b 1
 
 set "BUILD_DIR=build\package-lvgl"
 set "BIN_DIR=%BUILD_DIR%\apps\desktop\lvgl"
-set "EXE=aether_inkora_lvgl.exe"
+set "BUILD_EXE=aether_inkora_lvgl.exe"
+set "EXE=verse.exe"
+set "STAGE_DIR=%BUILD_DIR%\package-stage"
 set "ARCHIVE=aether-lvgl-x64.zip"
 
 echo [1/2] Building the Windows x64 LVGL preview...
@@ -28,14 +30,16 @@ echo [2/2] Packaging the preview and its license notices...
 if not exist "dist\" mkdir "dist" || exit /b 1
 if exist "dist\%EXE%\" exit /b 1
 if exist "dist\%ARCHIVE%\" exit /b 1
+if not exist "%STAGE_DIR%\" mkdir "%STAGE_DIR%" || exit /b 1
+copy /y "%BIN_DIR%\%BUILD_EXE%" "%STAGE_DIR%\%EXE%" >nul || exit /b 1
 "%ZIP_TOOL%" -a -cf "%BUILD_DIR%\%ARCHIVE%" ^
-  -C "%CD%\%BIN_DIR%" "%EXE%" ^
+  -C "%CD%\%STAGE_DIR%" "%EXE%" ^
   -C "%CD%\third_party\lvgl" LICENCE.txt ^
   src/stdlib/builtin/LICENSE_SPRINTF.txt src/stdlib/builtin/LICENSE_TLSF.txt ^
   src/libs/tiny_ttf/LICENSE.txt ^
   scripts/generators/built_in_font/font_license/Montserrat/OFL.txt ^
   scripts/generators/built_in_font/font_license/SourceHanSansSC/LICENSE.txt || exit /b 1
-copy /y "%BIN_DIR%\%EXE%" "dist\%EXE%" >nul || exit /b 1
+copy /y "%STAGE_DIR%\%EXE%" "dist\%EXE%" >nul || exit /b 1
 move /y "%BUILD_DIR%\%ARCHIVE%" "dist\%ARCHIVE%" >nul || exit /b 1
 
 echo EXE: dist\%EXE%
