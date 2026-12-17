@@ -43,7 +43,7 @@ if(BUILD_TESTING)
 endif()
 target_include_directories(aether_inkora_lvgl PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(aether_inkora_lvgl PRIVATE verse_documents verse_storage
-    aether_lvgl comdlg32 shell32 ole32 imm32 dwmapi)
+    aether_lvgl comdlg32 shell32 ole32 imm32)
 target_compile_features(aether_inkora_lvgl PRIVATE c_std_17)
 foreach(target IN ITEMS verse_documents verse_storage aether_inkora_lvgl)
     target_compile_options(${target} PRIVATE /W4 /WX /utf-8)

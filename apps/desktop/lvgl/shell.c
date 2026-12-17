@@ -84,7 +84,7 @@ static void top_bar(VerseApp *app, int side)
     }
     int x = side ? side : 78;
     lv_obj_t *tabs = panel(bar, lv_pct(100), 46);
-    lv_obj_set_width(tabs, lv_obj_get_width(app->screen) - x - 150);
+    lv_obj_set_width(tabs, lv_obj_get_width(app->screen) - x - 260);
     lv_obj_set_x(tabs, x);
     lv_obj_set_scrollable(tabs, true);
     lv_obj_set_scroll_dir(tabs, LV_DIR_HOR);
@@ -122,12 +122,12 @@ static void top_bar(VerseApp *app, int side)
     }
     if (app->tab) {
         lv_obj_t *save = button(bar, SAVE_FILE, 30, 30);
-        lv_obj_align(save, LV_ALIGN_RIGHT_MID, -110, 0);
+        lv_obj_align(save, LV_ALIGN_RIGHT_MID, -202, 0);
         glyph(save, LV_SYMBOL_SAVE, t->soft);
         lv_obj_t *source = button(bar, TOGGLE_SOURCE, 31, 30);
-        lv_obj_align(source, LV_ALIGN_RIGHT_MID, -76, 0);
+        lv_obj_align(source, LV_ALIGN_RIGHT_MID, -170, 0);
         lv_obj_t *split = button(bar, TOGGLE_SPLIT, 31, 30);
-        lv_obj_align(split, LV_ALIGN_RIGHT_MID, -43, 0);
+        lv_obj_align(split, LV_ALIGN_RIGHT_MID, -138, 0);
         if (app->tab->mode != READ_MODE) {
             fill(app->tab->mode == SPLIT_MODE ? split : source, t->accent_soft, 6);
         }
@@ -135,8 +135,22 @@ static void top_bar(VerseApp *app, int side)
         label(split, "[|]", app->store.fonts.code, t->soft);
     }
     lv_obj_t *more = button(bar, COLORS, 31, 30);
-    lv_obj_align(more, LV_ALIGN_RIGHT_MID, -10, 0);
+    lv_obj_align(more, LV_ALIGN_RIGHT_MID, -138, 0);
     label(more, "···", app->store.fonts.bold, t->soft);
+
+    lv_obj_t *minimize = button(bar, WINDOW_MINIMIZE, 42, 46);
+    lv_obj_align(minimize, LV_ALIGN_RIGHT_MID, -92, 0);
+    label(minimize, "−", app->store.brand, t->soft);
+
+    lv_obj_t *maximize = button(bar, WINDOW_MAXIMIZE, 42, 46);
+    lv_obj_align(maximize, LV_ALIGN_RIGHT_MID, -46, 0);
+    label(maximize, IsZoomed(app->window) ? "❐" : "□",
+          app->store.brand, t->soft);
+
+    lv_obj_t *close = button(bar, WINDOW_CLOSE, 46, 46);
+    lv_obj_align(close, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_style_radius(close, 0, 0);
+    label(close, "×", app->store.brand, t->soft);
 }
 
 static void sidebar(VerseApp *app)

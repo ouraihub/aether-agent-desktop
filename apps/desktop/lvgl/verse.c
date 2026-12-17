@@ -80,7 +80,14 @@ static void dispatch(VerseApp *app, Command action)
     Command previous = app->menu;
     app->menu = NONE;
     app->refresh = app->refresh || previous != NONE;
-    if (action == QUIT) {
+    if (action == WINDOW_MINIMIZE) {
+        ShowWindow(app->window, SW_MINIMIZE);
+    } else if (action == WINDOW_MAXIMIZE) {
+        ShowWindow(app->window, IsZoomed(app->window) ? SW_RESTORE : SW_MAXIMIZE);
+        app->refresh = true;
+    } else if (action == WINDOW_CLOSE) {
+        PostMessageW(app->window, WM_CLOSE, 0, 0);
+    } else if (action == QUIT) {
         for (int i = 0; i < app->count; ++i) {
             if (!allow_close(app, i)) {
                 return;

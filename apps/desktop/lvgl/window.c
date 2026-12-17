@@ -1,7 +1,7 @@
 #include "shell.h"
-#include <dwmapi.h>
 #include <imm.h>
 #include <lvgl/drivers/windows/lv_windows_input.h>
+#include <lvgl/indev/lv_indev.h>
 #include <wchar.h>
 
 static Command shortcut(WPARAM key)
@@ -224,11 +224,45 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
     if (!app || !app->driver) {
         return DefWindowProcW(window, msg, key, data);
     }
-    if (msg == WM_NCACTIVATE || msg == WM_ACTIVATE ||
-        msg == WM_THEMECHANGED) {
-        BOOL dark = app->theme.chrome < 0x808080;
-        DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                              &dark, sizeof(dark));
+    if (msg == WM_NCCALCSIZE && key) {
+        return CallWindowProcW(app->driver, window, msg, key, data);
+    }
+    if (msg == WM_NCHITTEST) {
+        LRESULT hit = CallWindowProcW(app->driver, window, msg, key, data);
+        if (hit != HTCLIENT && hit != HTCAPTION) {
+            return hit;
+        }
+        POINT point = {(short)LOWORD(data), (short)HIWORD(data)};
+        ScreenToClient(window, &point);
+        RECT client;
+        GetClientRect(window, &client);
+        int edge = GetSystemMetrics(SM_CXSIZEFRAME) +
+                   GetSystemMetrics(SM_CXPADDEDBORDER);
+        if (point.y < edge && point.x < edge) return HTTOPLEFT;
+        if (point.y < edge && point.x >= client.right - edge) return HTTOPRIGHT;
+        if (point.y >= client.bottom - edge && point.x < edge) return HTBOTTOMLEFT;
+        if (point.y >= client.bottom - edge && point.x >= client.right - edge) {
+            return HTBOTTOMRIGHT;
+        }
+        if (point.y < edge) return HTTOP;
+        if (point.y >= client.bottom - edge) return HTBOTTOM;
+        if (point.x < edge) return HTLEFT;
+        if (point.x >= client.right - edge) return HTRIGHT;
+
+        lv_lock();
+        lv_point_t local = {point.x, point.y};
+        lv_obj_t *target = lv_indev_search_obj(app->screen, &local);
+        bool clickable = false;
+        while (target) {
+            if (lv_obj_is_clickable(target)) {
+                clickable = true;
+                break;
+            }
+            target = lv_obj_get_parent(target);
+        }
+        bool drag_region = point.y < 46 && !clickable;
+        lv_unlock();
+        return drag_region ? HTCAPTION : HTCLIENT;
     }
     if (msg == WM_IME_SETCONTEXT || msg == WM_IME_STARTCOMPOSITION ||
         msg == WM_IME_COMPOSITION) {
@@ -319,6 +353,14 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
     if (msg == WM_GETMINMAXINFO) {
         MINMAXINFO *limits = (MINMAXINFO *)data;
         limits->ptMinTrackSize = (POINT){680, 530};
+        MONITORINFO monitor = {.cbSize = sizeof(monitor)};
+        if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                             &monitor)) {
+            limits->ptMaxPosition.x = monitor.rcWork.left - monitor.rcMonitor.left;
+            limits->ptMaxPosition.y = monitor.rcWork.top - monitor.rcMonitor.top;
+            limits->ptMaxSize.x = monitor.rcWork.right - monitor.rcWork.left;
+            limits->ptMaxSize.y = monitor.rcWork.bottom - monitor.rcWork.top;
+        }
         return 0;
     }
     if (msg == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0) {
@@ -374,14 +416,38 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
 bool bind_window(VerseApp *app)
 {
     app->driver = (WNDPROC)GetWindowLongPtrW(app->window, GWLP_WNDPROC);
-    bool bound = app->driver && SetPropW(app->window, L"Verse.Owner", app) &&
-                 SetWindowLongPtrW(app->window, GWLP_WNDPROC,
-                                   (LONG_PTR)window_proc);
-    if (bound) {
-        BOOL dark = app->theme.chrome < 0x808080;
-        DwmSetWindowAttribute(app->window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                              &dark, sizeof(dark));
+    if (!app->driver || !SetPropW(app->window, L"Verse.Owner", app)) {
+        return false;
     }
-    return bound;
+    SetLastError(ERROR_SUCCESS);
+    LONG_PTR style = GetWindowLongPtrW(app->window, GWL_STYLE);
+    LONG_PTR extended = GetWindowLongPtrW(app->window, GWL_EXSTYLE);
+    LONG_PTR updated = style & ~(LONG_PTR)WS_CAPTION;
+    SetLastError(ERROR_SUCCESS);
+    LONG_PTR previous = SetWindowLongPtrW(app->window, GWL_STYLE, updated);
+    if (previous == 0 && GetLastError() != ERROR_SUCCESS) {
+        RemovePropW(app->window, L"Verse.Owner");
+        return false;
+    }
+    if (!SetWindowLongPtrW(app->window, GWLP_WNDPROC,
+                           (LONG_PTR)window_proc)) {
+        SetWindowLongPtrW(app->window, GWL_STYLE, style);
+        SetWindowLongPtrW(app->window, GWL_EXSTYLE, extended);
+        RemovePropW(app->window, L"Verse.Owner");
+        return false;
+    }
+    SetWindowLongPtrW(app->window, GWL_EXSTYLE,
+                      extended & ~(LONG_PTR)WS_EX_CLIENTEDGE);
+    if (!SetWindowPos(app->window, NULL, 0, 0, 0, 0,
+                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                      SWP_NOACTIVATE | SWP_FRAMECHANGED)) {
+        SetWindowLongPtrW(app->window, GWLP_WNDPROC,
+                          (LONG_PTR)app->driver);
+        SetWindowLongPtrW(app->window, GWL_STYLE, style);
+        SetWindowLongPtrW(app->window, GWL_EXSTYLE, extended);
+        RemovePropW(app->window, L"Verse.Owner");
+        return false;
+    }
+    return true;
 }
 
