@@ -406,9 +406,7 @@ void update_preview(VerseApp *app)
     lv_label_set_text(app->marker, dirty ? "●" : "×");
     lv_obj_set_style_text_color(app->marker,
         lv_color_hex(dirty ? app->theme.seal : app->theme.muted), 0);
-    lv_label_set_text_fmt(app->status, "%s     ·     %d 字     ·     %s     UTF-8",
-        dirty ? "未保存" : note->path[0] ? "已保存" : "未绑定文件",
-        (int)note_length(note_text(note)), note->crlf ? "CRLF" : "LF");
+    update_status(app);
 }
 
 void show_content(VerseApp *app)

@@ -39,6 +39,66 @@ int32_t note_length(const char *text)
     return length;
 }
 
+static bool word_scalar(uint32_t scalar)
+{
+    return (scalar >= 0x3400 && scalar <= 0x4dbf) ||
+           (scalar >= 0x4e00 && scalar <= 0x9fff) ||
+           (scalar >= 0xf900 && scalar <= 0xfaff) ||
+           (scalar >= 0x3040 && scalar <= 0x30ff) ||
+           (scalar >= 0xac00 && scalar <= 0xd7af);
+}
+
+uint32_t note_word_count(const char *text)
+{
+    uint32_t words = 0;
+    bool latin_word = false;
+    while (*text) {
+        const unsigned char *bytes = (const unsigned char *)text;
+        uint32_t scalar;
+        size_t width;
+        if (bytes[0] < 0x80) {
+            scalar = bytes[0];
+            width = 1;
+        } else if ((bytes[0] & 0xe0) == 0xc0) {
+            scalar = bytes[0] & 0x1f;
+            width = 2;
+        } else if ((bytes[0] & 0xf0) == 0xe0) {
+            scalar = bytes[0] & 0x0f;
+            width = 3;
+        } else {
+            scalar = bytes[0] & 0x07;
+            width = 4;
+        }
+        for (size_t i = 1; i < width; ++i) {
+            scalar = (scalar << 6) | (bytes[i] & 0x3f);
+        }
+        text += width;
+        if (word_scalar(scalar)) {
+            ++words;
+            latin_word = false;
+        } else if ((scalar >= 'a' && scalar <= 'z') ||
+                   (scalar >= 'A' && scalar <= 'Z') ||
+                   (scalar >= '0' && scalar <= '9') || scalar == '_') {
+            if (!latin_word) {
+                ++words;
+            }
+            latin_word = true;
+        } else if (scalar >= 0x80 &&
+                   !((scalar >= 0x2000 && scalar <= 0x206f) ||
+                     (scalar >= 0x3000 && scalar <= 0x303f) ||
+                     (scalar >= 0xfe00 && scalar <= 0xfe0f) ||
+                     (scalar >= 0x1f3fb && scalar <= 0x1f3ff) ||
+                     (scalar >= 0xe0100 && scalar <= 0xe01ef) ||
+                     scalar == 0x200d)) {
+            ++words;
+            latin_word = false;
+        } else {
+            latin_word = false;
+        }
+    }
+    return words;
+}
+
 bool note_start(Note *note, const char *source, bool template_note)
 {
     size_t len = strlen(source);

@@ -26,6 +26,7 @@ typedef enum Command {
     CLOSE_TAB, QUIT, NEXT_TAB, TOGGLE_SIDE, TOGGLE_SOURCE, TOGGLE_SPLIT,
     MENU, COLORS, SYNTAX, UNDO, REDO, COPY, CUT, PASTE, SELECT_ALL, BOLD,
     ITALIC, STRIKE, INLINE_CODE, HIGHLIGHT, LINK, DISMISS,
+    STATUS_FOCUS, STATUS_KEYBOARD,
     WINDOW_MINIMIZE, WINDOW_MAXIMIZE, WINDOW_CLOSE,
     UI_ID = 100, CODE_ID = 120, TAB_ID = 150, FILE_ID = 200
 } Command;
@@ -52,18 +53,19 @@ typedef struct VerseApp {
     FontStore store;
     VerseTheme theme;
     int ui, code, count, active;
-    bool sidebar, refresh, preview, restore;
+    bool sidebar, refresh, preview, restore, focus_mode;
     Command menu;
     Tab tabs[TAB_COUNT];
     Tab *tab;
     NoteRequest folder, request;
     HANDLE worker;
-    lv_obj_t *screen, *paper, *document, *editor, *status, *marker, *side;
+    lv_obj_t *screen, *paper, *document, *editor, *status, *stats, *marker, *side;
     lv_obj_t *format;
     int32_t anchor;
     struct PaperMap *map;
     struct DraftJob *draft_job;
-    bool dragging, reveal, transition;
+    bool dragging, reveal, transition, window_moving;
+    POINT window_drag_origin, window_drag_position;
     int32_t goal_x;
     wchar_t surrogate;
 } VerseApp;
@@ -88,6 +90,7 @@ void draft_discard(VerseApp *app, Tab *tab);
 void remember_view(VerseApp *app);
 void edit_command(VerseApp *app, Command command);
 void update_preview(VerseApp *app);
+void update_status(VerseApp *app);
 void queue_command(VerseApp *app, Command command);
 bool bind_window(VerseApp *app);
 void handle_files(VerseApp *app, Command command);

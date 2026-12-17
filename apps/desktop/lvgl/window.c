@@ -20,6 +20,7 @@ static Command shortcut(WPARAM key)
         case 'B': return BOLD;
         case 'I': return ITALIC;
         case 'K': return LINK;
+        case 'J': return STATUS_FOCUS;
         case VK_TAB: return NEXT_TAB;
         default: return NONE;
     }
@@ -276,14 +277,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
         lv_lock();
         lv_point_t local = {point.x, point.y};
         lv_obj_t *target = lv_indev_search_obj(app->screen, &local);
-        bool clickable = false;
-        while (target && target != app->screen) {
-            if (lv_obj_is_clickable(target)) {
-                clickable = true;
-                break;
-            }
-            target = lv_obj_get_parent(target);
-        }
+        bool clickable = target && target != app->screen &&
+                         lv_obj_is_clickable(target);
         lv_unlock();
         return clickable ? HTCLIENT : HTCAPTION;
     }
@@ -302,21 +297,41 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
         lv_lock();
         lv_point_t local = {point.x, point.y};
         lv_obj_t *target = lv_indev_search_obj(app->screen, &local);
-        bool clickable = false;
-        while (target && target != app->screen) {
-            if (lv_obj_is_clickable(target)) {
-                clickable = true;
-                break;
-            }
-            target = lv_obj_get_parent(target);
-        }
+        bool clickable = target && target != app->screen &&
+                         lv_obj_is_clickable(target);
         lv_unlock();
-        if (point.y < 46 && !clickable) {
+        if (point.y < 46 && !clickable && !IsZoomed(window)) {
             cancel_ime(window);
-            ReleaseCapture();
-            SendMessageW(window, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
+            RECT bounds;
+            if (GetCursorPos(&app->window_drag_origin) &&
+                GetWindowRect(window, &bounds)) {
+                app->window_drag_position.x = bounds.left;
+                app->window_drag_position.y = bounds.top;
+                app->window_moving = SetCapture(window) == window;
+            }
             return 0;
         }
+    }
+    if (app->window_moving && msg == WM_MOUSEMOVE) {
+        POINT cursor;
+        if (GetCursorPos(&cursor)) {
+            int x = app->window_drag_position.x + cursor.x -
+                    app->window_drag_origin.x;
+            int y = app->window_drag_position.y + cursor.y -
+                    app->window_drag_origin.y;
+            SetWindowPos(window, NULL, x, y, 0, 0,
+                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        return 0;
+    }
+    if (app->window_moving && msg == WM_LBUTTONUP) {
+        app->window_moving = false;
+        ReleaseCapture();
+        return 0;
+    }
+    if (app->window_moving && msg == WM_CAPTURECHANGED) {
+        app->window_moving = false;
+        return 0;
     }
     if (msg == WM_KILLFOCUS || msg == WM_CANCELMODE || msg == WM_CLOSE ||
         msg == WM_DESTROY || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||

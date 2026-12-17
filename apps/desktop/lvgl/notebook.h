@@ -53,6 +53,7 @@ bool note_step(Note *note, int direction);
 bool note_dirty(const Note *note);
 size_t note_offset(const char *text, int32_t position);
 int32_t note_length(const char *text);
+uint32_t note_word_count(const char *text);
 bool note_prepare(const Note *note, NoteRequest *request);
 NoteResult note_finish(Note *note, const NoteRequest *request);
 

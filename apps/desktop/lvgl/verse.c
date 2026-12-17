@@ -80,7 +80,24 @@ static void dispatch(VerseApp *app, Command action)
     Command previous = app->menu;
     app->menu = NONE;
     app->refresh = app->refresh || previous != NONE;
-    if (action == WINDOW_MINIMIZE) {
+    if (action == STATUS_FOCUS) {
+        app->focus_mode = !app->focus_mode;
+        app->refresh = true;
+    } else if (action == STATUS_KEYBOARD) {
+        wchar_t keyboard[MAX_PATH];
+        UINT length = GetSystemDirectoryW(keyboard, MAX_PATH);
+        bool started = length && length + 8 < MAX_PATH;
+        if (started) {
+            memcpy(keyboard + length, L"\\osk.exe", sizeof(L"\\osk.exe"));
+        }
+        started = started && (INT_PTR)ShellExecuteW(app->window, L"open",
+            keyboard, NULL, NULL, SW_SHOWNORMAL) > 32;
+        if (!started && app->status) {
+            lv_lock();
+            lv_label_set_text(app->status, "无法启动屏幕键盘");
+            lv_unlock();
+        }
+    } else if (action == WINDOW_MINIMIZE) {
         ShowWindow(app->window, SW_MINIMIZE);
     } else if (action == WINDOW_MAXIMIZE) {
         ShowWindow(app->window, IsZoomed(app->window) ? SW_RESTORE : SW_MAXIMIZE);

@@ -1,4 +1,6 @@
 #include "shell.h"
+#include <stdio.h>
+#include <wchar.h>
 
 static lv_obj_t *panel(lv_obj_t *parent, int32_t width, int32_t height)
 {
@@ -101,6 +103,21 @@ static void window_icon(lv_obj_t *parent, Command command, uint32_t color)
         default:
             break;
     }
+}
+
+void update_status(VerseApp *app)
+{
+    if (!app->tab || !app->status || !app->stats) {
+        return;
+    }
+    Note *note = &app->tab->note;
+    bool dirty = note_dirty(note);
+    uint32_t words = note_word_count(note_text(note));
+    uint32_t minutes = words ? (words + 199) / 200 : 0;
+    lv_label_set_text(app->status, dirty ? "◆  已编辑" :
+                      note->path[0] ? "已保存" : "未保存");
+    lv_label_set_text_fmt(app->stats, "%u 词  约 %u 分钟读完",
+                          (unsigned)words, (unsigned)minutes);
 }
 
 static void top_bar(VerseApp *app, int side)
@@ -395,6 +412,7 @@ void show_shell(VerseApp *app)
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_user_data(screen, app);
     app->editor = app->document = app->paper = app->side = NULL;
+    app->status = app->stats = NULL;
     app->dragging = false;
     app->goal_x = -1;
     app->surrogate = 0;
@@ -407,7 +425,7 @@ void show_shell(VerseApp *app)
     lv_obj_set_style_bg_grad_stop(screen, 100, 0);
     lv_obj_set_style_bg_grad_dir(screen, LV_GRAD_DIR_HOR, 0);
     lv_obj_set_style_bg_main_stop(screen, 0, 0);
-    int side = app->sidebar ? 264 : 0;
+    int side = app->sidebar && !app->focus_mode ? 264 : 0;
     top_bar(app, side);
     if (side) {
         sidebar(app);
@@ -425,7 +443,28 @@ void show_shell(VerseApp *app)
         lv_obj_set_style_border_side(foot, LV_BORDER_SIDE_TOP, 0);
         lv_obj_set_style_border_color(foot, lv_color_hex(t->line), 0);
         app->status = label(foot, "", app->store.fonts.caption, t->muted);
+        lv_obj_set_width(app->status, 150);
         lv_obj_align(app->status, LV_ALIGN_LEFT_MID, 14, 0);
+        app->stats = label(foot, "", app->store.fonts.caption, t->muted);
+        lv_obj_align(app->stats, LV_ALIGN_RIGHT_MID, -228, 0);
+        lv_obj_t *format = label(foot, app->tab->note.crlf ? "CRLF" : "LF",
+                                 app->store.fonts.caption, t->muted);
+        lv_obj_align(format, LV_ALIGN_RIGHT_MID, -174, 0);
+        lv_obj_t *encoding = label(foot, "UTF-8", app->store.fonts.caption,
+                                   t->muted);
+        lv_obj_align(encoding, LV_ALIGN_RIGHT_MID, -118, 0);
+        lv_obj_t *divider = panel(foot, 1, 16);
+        fill(divider, t->line, 0);
+        lv_obj_align(divider, LV_ALIGN_RIGHT_MID, -92, 0);
+        lv_obj_t *focus = button(foot, STATUS_FOCUS, 28, 26);
+        lv_obj_align(focus, LV_ALIGN_RIGHT_MID, -58, 0);
+        glyph(focus, LV_SYMBOL_GPS, t->muted);
+        if (app->focus_mode) {
+            fill(focus, t->accent_soft, 6);
+        }
+        lv_obj_t *keyboard = button(foot, STATUS_KEYBOARD, 28, 26);
+        lv_obj_align(keyboard, LV_ALIGN_RIGHT_MID, -18, 0);
+        glyph(keyboard, LV_SYMBOL_KEYBOARD, t->muted);
         lv_obj_t *body = panel(frame, lv_pct(100), lv_obj_get_height(screen) - 84);
         page(app, body);
     } else {
