@@ -1,4 +1,5 @@
 #include "shell.h"
+#include <dwmapi.h>
 #include <imm.h>
 #include <lvgl/drivers/windows/lv_windows_input.h>
 #include <wchar.h>
@@ -223,6 +224,12 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
     if (!app || !app->driver) {
         return DefWindowProcW(window, msg, key, data);
     }
+    if (msg == WM_NCACTIVATE || msg == WM_ACTIVATE ||
+        msg == WM_THEMECHANGED) {
+        BOOL dark = app->theme.chrome < 0x808080;
+        DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                              &dark, sizeof(dark));
+    }
     if (msg == WM_IME_SETCONTEXT || msg == WM_IME_STARTCOMPOSITION ||
         msg == WM_IME_COMPOSITION) {
         return composition(app, msg, key, data);
@@ -367,7 +374,14 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
 bool bind_window(VerseApp *app)
 {
     app->driver = (WNDPROC)GetWindowLongPtrW(app->window, GWLP_WNDPROC);
-    return app->driver && SetPropW(app->window, L"Verse.Owner", app) &&
-           SetWindowLongPtrW(app->window, GWLP_WNDPROC, (LONG_PTR)window_proc);
+    bool bound = app->driver && SetPropW(app->window, L"Verse.Owner", app) &&
+                 SetWindowLongPtrW(app->window, GWLP_WNDPROC,
+                                   (LONG_PTR)window_proc);
+    if (bound) {
+        BOOL dark = app->theme.chrome < 0x808080;
+        DwmSetWindowAttribute(app->window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                              &dark, sizeof(dark));
+    }
+    return bound;
 }
 
