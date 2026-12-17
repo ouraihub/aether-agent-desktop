@@ -63,6 +63,20 @@ static void glyph(lv_obj_t *obj, const char *symbol, uint32_t color)
     label(obj, symbol, &lv_font_montserrat_16, color);
 }
 
+static void window_icon(lv_obj_t *button, uint32_t color, bool restore)
+{
+    lv_obj_t *back = panel(button, 13, 12);
+    lv_obj_set_style_border_color(back, lv_color_hex(color), 0);
+    lv_obj_set_style_border_width(back, 1, 0);
+    lv_obj_align(back, LV_ALIGN_CENTER, restore ? -2 : 0, restore ? 2 : 0);
+    if (restore) {
+        lv_obj_t *front = panel(button, 13, 12);
+        lv_obj_set_style_border_color(front, lv_color_hex(color), 0);
+        lv_obj_set_style_border_width(front, 1, 0);
+        lv_obj_align(front, LV_ALIGN_CENTER, 2, -2);
+    }
+}
+
 static void top_bar(VerseApp *app, int side)
 {
     VerseTheme *t = &app->theme;
@@ -144,8 +158,7 @@ static void top_bar(VerseApp *app, int side)
 
     lv_obj_t *maximize = button(bar, WINDOW_MAXIMIZE, 42, 46);
     lv_obj_align(maximize, LV_ALIGN_RIGHT_MID, -46, 0);
-    label(maximize, IsZoomed(app->window) ? "❐" : "□",
-          app->store.brand, t->soft);
+    window_icon(maximize, t->soft, false);
 
     lv_obj_t *close = button(bar, WINDOW_CLOSE, 46, 46);
     lv_obj_align(close, LV_ALIGN_RIGHT_MID, 0, 0);

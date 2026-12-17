@@ -221,48 +221,71 @@ static LRESULT composition(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
 static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM data)
 {
     VerseApp *app = GetPropW(window, L"Verse.Owner");
-    if (!app || !app->driver) {
+    if (!app) {
+        return DefWindowProcW(window, msg, key, data);
+    }
+    if (!app->driver && msg != WM_NCCALCSIZE && msg != WM_GETMINMAXINFO) {
         return DefWindowProcW(window, msg, key, data);
     }
     if (msg == WM_NCCALCSIZE && key) {
-        return CallWindowProcW(app->driver, window, msg, key, data);
+        return 0;
+    }
+    if (msg == WM_SIZE) {
+        LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+        LONG_PTR updated = IsZoomed(window)
+            ? style & ~(LONG_PTR)WS_THICKFRAME
+            : style | WS_THICKFRAME;
+        if (updated != style) {
+            SetLastError(ERROR_SUCCESS);
+            LONG_PTR previous = SetWindowLongPtrW(window, GWL_STYLE, updated);
+            if (previous == 0 && GetLastError() != ERROR_SUCCESS) {
+                return 0;
+            }
+            SetWindowPos(window, NULL, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                         SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
     }
     if (msg == WM_NCHITTEST) {
-        LRESULT hit = CallWindowProcW(app->driver, window, msg, key, data);
-        if (hit != HTCLIENT && hit != HTCAPTION) {
-            return hit;
-        }
+        bool maximized = IsZoomed(window) != FALSE;
         POINT point = {(short)LOWORD(data), (short)HIWORD(data)};
         ScreenToClient(window, &point);
         RECT client;
         GetClientRect(window, &client);
         int edge = GetSystemMetrics(SM_CXSIZEFRAME) +
                    GetSystemMetrics(SM_CXPADDEDBORDER);
-        if (point.y < edge && point.x < edge) return HTTOPLEFT;
-        if (point.y < edge && point.x >= client.right - edge) return HTTOPRIGHT;
-        if (point.y >= client.bottom - edge && point.x < edge) return HTBOTTOMLEFT;
-        if (point.y >= client.bottom - edge && point.x >= client.right - edge) {
-            return HTBOTTOMRIGHT;
+        if (!maximized) {
+            if (point.y < edge && point.x < edge) return HTTOPLEFT;
+            if (point.y < edge && point.x >= client.right - edge) return HTTOPRIGHT;
+            if (point.y >= client.bottom - edge && point.x < edge) {
+                return HTBOTTOMLEFT;
+            }
+            if (point.y >= client.bottom - edge &&
+                point.x >= client.right - edge) {
+                return HTBOTTOMRIGHT;
+            }
+            if (point.y < edge) return HTTOP;
+            if (point.y >= client.bottom - edge) return HTBOTTOM;
+            if (point.x < edge) return HTLEFT;
+            if (point.x >= client.right - edge) return HTRIGHT;
         }
-        if (point.y < edge) return HTTOP;
-        if (point.y >= client.bottom - edge) return HTBOTTOM;
-        if (point.x < edge) return HTLEFT;
-        if (point.x >= client.right - edge) return HTRIGHT;
 
+        if (point.y >= 46) {
+            return HTCLIENT;
+        }
         lv_lock();
         lv_point_t local = {point.x, point.y};
         lv_obj_t *target = lv_indev_search_obj(app->screen, &local);
         bool clickable = false;
-        while (target) {
+        while (target && target != app->screen) {
             if (lv_obj_is_clickable(target)) {
                 clickable = true;
                 break;
             }
             target = lv_obj_get_parent(target);
         }
-        bool drag_region = point.y < 46 && !clickable;
         lv_unlock();
-        return drag_region ? HTCAPTION : HTCLIENT;
+        return clickable ? HTCLIENT : HTCAPTION;
     }
     if (msg == WM_IME_SETCONTEXT || msg == WM_IME_STARTCOMPOSITION ||
         msg == WM_IME_COMPOSITION) {
@@ -273,6 +296,27 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
     }
     if (msg == WM_IME_CHAR && ime.cancelled) {
         return 0;
+    }
+    if (msg == WM_LBUTTONDOWN) {
+        POINT point = {(short)LOWORD(data), (short)HIWORD(data)};
+        lv_lock();
+        lv_point_t local = {point.x, point.y};
+        lv_obj_t *target = lv_indev_search_obj(app->screen, &local);
+        bool clickable = false;
+        while (target && target != app->screen) {
+            if (lv_obj_is_clickable(target)) {
+                clickable = true;
+                break;
+            }
+            target = lv_obj_get_parent(target);
+        }
+        lv_unlock();
+        if (point.y < 46 && !clickable) {
+            cancel_ime(window);
+            ReleaseCapture();
+            SendMessageW(window, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
+            return 0;
+        }
     }
     if (msg == WM_KILLFOCUS || msg == WM_CANCELMODE || msg == WM_CLOSE ||
         msg == WM_DESTROY || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
@@ -422,7 +466,8 @@ bool bind_window(VerseApp *app)
     SetLastError(ERROR_SUCCESS);
     LONG_PTR style = GetWindowLongPtrW(app->window, GWL_STYLE);
     LONG_PTR extended = GetWindowLongPtrW(app->window, GWL_EXSTYLE);
-    LONG_PTR updated = style & ~(LONG_PTR)WS_CAPTION;
+    LONG_PTR updated = style & ~(LONG_PTR)(WS_CAPTION | WS_SYSMENU |
+                                             WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
     SetLastError(ERROR_SUCCESS);
     LONG_PTR previous = SetWindowLongPtrW(app->window, GWL_STYLE, updated);
     if (previous == 0 && GetLastError() != ERROR_SUCCESS) {
