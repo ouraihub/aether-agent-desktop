@@ -4,6 +4,7 @@ static lv_obj_t *panel(lv_obj_t *parent, int32_t width, int32_t height)
 {
     lv_obj_t *obj = lv_obj_create(parent);
     lv_obj_remove_style_all(obj);
+    lv_obj_set_clickable(obj, false);
     lv_obj_set_scrollable(obj, false);
     lv_obj_set_size(obj, width, height);
     return obj;
@@ -63,17 +64,42 @@ static void glyph(lv_obj_t *obj, const char *symbol, uint32_t color)
     label(obj, symbol, &lv_font_montserrat_16, color);
 }
 
-static void window_icon(lv_obj_t *button, uint32_t color, bool restore)
+static lv_obj_t *icon_line(lv_obj_t *parent,
+                           const lv_point_precise_t *points,
+                           uint32_t count, uint32_t color, int width)
 {
-    lv_obj_t *back = panel(button, 13, 12);
-    lv_obj_set_style_border_color(back, lv_color_hex(color), 0);
-    lv_obj_set_style_border_width(back, 1, 0);
-    lv_obj_align(back, LV_ALIGN_CENTER, restore ? -2 : 0, restore ? 2 : 0);
-    if (restore) {
-        lv_obj_t *front = panel(button, 13, 12);
-        lv_obj_set_style_border_color(front, lv_color_hex(color), 0);
-        lv_obj_set_style_border_width(front, 1, 0);
-        lv_obj_align(front, LV_ALIGN_CENTER, 2, -2);
+    lv_obj_t *line = lv_line_create(parent);
+    lv_line_set_points(line, points, count);
+    lv_obj_set_style_line_color(line, lv_color_hex(color), 0);
+    lv_obj_set_style_line_width(line, width, 0);
+    lv_obj_set_style_line_rounded(line, true, 0);
+    lv_obj_set_clickable(line, false);
+    lv_obj_set_size(line, 16, 16);
+    lv_obj_center(line);
+    return line;
+}
+
+static void window_icon(lv_obj_t *parent, Command command, uint32_t color)
+{
+    static const lv_point_precise_t minimize[] = {{0, 6}, {14, 6}};
+    static const lv_point_precise_t maximize[] = {
+        {1, 1}, {13, 1}, {13, 13}, {1, 13}, {1, 1}};
+    static const lv_point_precise_t close_a[] = {{2, 2}, {12, 12}};
+    static const lv_point_precise_t close_b[] = {{12, 2}, {2, 12}};
+
+    switch (command) {
+        case WINDOW_MINIMIZE:
+            icon_line(parent, minimize, 2, color, 2);
+            break;
+        case WINDOW_MAXIMIZE:
+            icon_line(parent, maximize, 5, color, 2);
+            break;
+        case WINDOW_CLOSE:
+            icon_line(parent, close_a, 2, color, 2);
+            icon_line(parent, close_b, 2, color, 2);
+            break;
+        default:
+            break;
     }
 }
 
@@ -154,16 +180,16 @@ static void top_bar(VerseApp *app, int side)
 
     lv_obj_t *minimize = button(bar, WINDOW_MINIMIZE, 42, 46);
     lv_obj_align(minimize, LV_ALIGN_RIGHT_MID, -92, 0);
-    label(minimize, "−", app->store.brand, t->soft);
+    window_icon(minimize, WINDOW_MINIMIZE, t->soft);
 
     lv_obj_t *maximize = button(bar, WINDOW_MAXIMIZE, 42, 46);
     lv_obj_align(maximize, LV_ALIGN_RIGHT_MID, -46, 0);
-    window_icon(maximize, t->soft, false);
+    window_icon(maximize, WINDOW_MAXIMIZE, t->soft);
 
     lv_obj_t *close = button(bar, WINDOW_CLOSE, 46, 46);
     lv_obj_align(close, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_set_style_radius(close, 0, 0);
-    label(close, "×", app->store.brand, t->soft);
+    window_icon(close, WINDOW_CLOSE, t->soft);
 }
 
 static void sidebar(VerseApp *app)
