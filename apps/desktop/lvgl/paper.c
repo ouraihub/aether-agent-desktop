@@ -9,6 +9,61 @@ static VerseApp *owner(lv_obj_t *group)
 {
     return lv_obj_get_user_data(lv_obj_get_screen(group));
 }
+static bool caret_enabled(const VerseApp *app)
+{
+    if (!app || !app->document || app->editor || app->read_only ||
+        !app->tab || app->menu || app->dialog_overlay || app->transition) {
+        return false;
+    }
+    if (GetForegroundWindow() != app->window && GetFocus() != app->window) {
+        return false;
+    }
+    const AetherMarkdownDocument *note = app->tab->note;
+    const AetherMarkdownRevision *revision = &note->history[note->index];
+    return revision->cursor == revision->anchor;
+}
+
+static void caret_blink(lv_timer_t *timer)
+{
+    VerseApp *app = lv_timer_get_user_data(timer);
+    bool enabled = caret_enabled(app);
+    if (!enabled) {
+        if (app && app->caret_visible) {
+            app->caret_visible = false;
+            lv_obj_invalidate(app->document);
+        }
+        return;
+    }
+    app->caret_visible = !app->caret_visible;
+    lv_obj_invalidate(app->document);
+}
+
+void paper_blink_start(VerseApp *app)
+{
+    paper_blink_stop(app);
+    app->caret_visible = true;
+    app->caret_timer = lv_timer_create(caret_blink, 530, app);
+}
+
+void paper_blink_stop(VerseApp *app)
+{
+    if (app->caret_timer) {
+        lv_timer_delete(app->caret_timer);
+        app->caret_timer = NULL;
+    }
+    app->caret_visible = true;
+}
+
+void paper_blink_reset(VerseApp *app)
+{
+    app->caret_visible = caret_enabled(app);
+    if (app->caret_timer) {
+        lv_timer_reset(app->caret_timer);
+    }
+    if (app->document) {
+        lv_obj_invalidate(app->document);
+    }
+}
 
 void paper_line(lv_obj_t *group, const char *text, uint32_t length)
 {
@@ -206,7 +261,8 @@ static void paint(lv_event_t *event)
         }
     }
     lv_area_t caret;
-    if (start == end && !app->menu && paper_caret(app, &caret)) {
+    if (start == end && caret_enabled(app) && app->caret_visible &&
+        paper_caret(app, &caret)) {
         rect.bg_color = lv_color_hex(app->theme.accent);
         rect.bg_opa = LV_OPA_COVER;
         lv_draw_rect(layer, &rect, &caret);
@@ -216,6 +272,7 @@ static void paint(lv_event_t *event)
 void paper_attach(VerseApp *app)
 {
     lv_obj_add_event_cb(app->document, paint, LV_EVENT_DRAW_POST, app);
+    paper_blink_start(app);
 }
 
 static void table_cell_selected(lv_event_t *event)

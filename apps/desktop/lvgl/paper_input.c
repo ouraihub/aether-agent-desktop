@@ -17,6 +17,7 @@ static void select_stop(VerseApp *app, int index, bool extend)
         rev->anchor = rev->cursor;
     }
     lv_obj_invalidate(app->document);
+    paper_blink_reset(app);
     app->reveal = true;
     paper_reveal(app);
 }
@@ -28,6 +29,7 @@ static bool change(VerseApp *app, int first, int last, const char *value)
         return false;
     }
     app->goal_x = -1;
+    paper_blink_reset(app);
     app->reveal = true;
     app->preview = true;
     return true;
@@ -312,6 +314,7 @@ void paper_command(VerseApp *app, Command command)
     if (command == SELECT_ALL) {
         rev->anchor = 0;
         rev->cursor = aether_markdown_document_length(rev->text);
+        paper_blink_reset(app);
         lv_obj_invalidate(app->document);
     } else if (command == PASTE) {
         if (paste_text(app->window, value)) {

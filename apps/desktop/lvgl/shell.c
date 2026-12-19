@@ -311,6 +311,7 @@ static void welcome(VerseApp *app)
 void show_shell(VerseApp *app)
 {
     lv_obj_t *screen = app->screen;
+    paper_blink_stop(app);
     lv_obj_clean(screen);
     lv_obj_remove_style_all(screen);
     lv_obj_set_scrollable(screen, false);

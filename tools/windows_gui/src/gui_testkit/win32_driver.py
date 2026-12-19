@@ -170,8 +170,19 @@ class Win32WindowDriver:
             f"{result.client_rect[2]}x{result.client_rect[3]}"
         )
 
+    def type_ascii(self, text: str) -> None:
+        """Inject printable ASCII as WM_CHAR, bypassing the active IME."""
+        if any(ord(char) > 0x7F or ord(char) < 0x20 for char in text):
+            raise ValueError("type_ascii accepts printable ASCII only")
+        self._verify_owner()
+        self.focus()
+        for char in text:
+            win32gui.PostMessage(self.hwnd, win32con.WM_CHAR, ord(char), 0)
+        time.sleep(0.15)
+
     def type_text(self, text: str, *, replace: bool = False) -> None:
         self.focus()
+
         import win32clipboard
 
         win32clipboard.OpenClipboard()

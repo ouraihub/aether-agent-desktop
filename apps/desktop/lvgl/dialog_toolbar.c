@@ -1,5 +1,7 @@
 #include "shell.h"
+#include "icons.h"
 
+#include <commdlg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -42,10 +44,12 @@ bool toolbar_dialog_focus(VerseApp *app, lv_obj_t *const *controls, size_t count
     }
     /* A modal keypad group prevents Tab from focusing a document control. */
     lv_indev_set_group(keypad, group);
-    for (size_t i = 0; i < count; ++i) {
+    app->dialog_control_count = count > 5 ? 5 : count;
+    for (size_t i = 0; i < app->dialog_control_count; ++i) {
+        app->dialog_controls[i] = controls[i];
         lv_group_add_obj(group, controls[i]);
     }
-    lv_group_focus_obj(controls[0]);
+    lv_group_focus_obj(app->dialog_controls[0]);
     return true;
 }
 
@@ -77,7 +81,9 @@ void close_toolbar_dialog(VerseApp *app)
     lv_obj_delete(app->dialog_overlay);
     app->dialog_overlay = NULL;
     app->link_dialog = app->link_address = app->link_text = app->link_title = NULL;
+    app->image_dialog = app->image_source = app->image_alt = NULL;
     app->formula_dialog = app->formula_input = NULL;
+    app->dialog_control_count = 0;
     if (app->editor) {
         lv_group_focus_obj(app->editor);
     }
@@ -131,14 +137,21 @@ bool toolbar_dialog_tab(VerseApp *app, bool reverse)
     lv_indev_t *keypad = lv_windows_acquire_keypad_indev(
         lv_display_get_default());
     lv_group_t *group = keypad ? lv_indev_get_group(keypad) : NULL;
-    if (!group) {
+    if (!group || !app->dialog_control_count) {
         return false;
     }
-    if (reverse) {
-        lv_group_focus_prev(group);
-    } else {
-        lv_group_focus_next(group);
+    lv_obj_t *current = lv_group_get_focused(group);
+    size_t index = 0;
+    while (index < app->dialog_control_count &&
+           app->dialog_controls[index] != current) {
+        ++index;
     }
+    if (index == app->dialog_control_count) {
+        return false;
+    }
+    index = reverse ? (index + app->dialog_control_count - 1) %
+        app->dialog_control_count : (index + 1) % app->dialog_control_count;
+    lv_group_focus_obj(app->dialog_controls[index]);
     return true;
 }
 
@@ -169,20 +182,86 @@ static bool selection(VerseApp *app, int32_t *first, int32_t *last)
     return true;
 }
 
+static bool append_escaped(char *output, size_t capacity, size_t *used,
+                           const char *text, const char *special)
+{
+    for (; *text; ++text) {
+        if (strchr(special, *text)) {
+            if (*used + 1 >= capacity) return false;
+            output[(*used)++] = '\\';
+        }
+        if (*used + 1 >= capacity) return false;
+        output[(*used)++] = *text;
+    }
+    return true;
+}
+
+static bool build_link(char *output, size_t capacity, const char *label,
+                       const char *address, const char *title)
+{
+    size_t used = 0;
+    if (!append_escaped(output, capacity, &used, "[", "") ||
+        !append_escaped(output, capacity, &used, label, "\\[]") ||
+        !append_escaped(output, capacity, &used, "](", "") ||
+        !append_escaped(output, capacity, &used, address, "\\()")) {
+        return false;
+    }
+    if (title[0] && (!append_escaped(output, capacity, &used, " \"", "") ||
+                     !append_escaped(output, capacity, &used, title, "\\\"()") ||
+                     !append_escaped(output, capacity, &used, "\"", ""))) {
+        return false;
+    }
+    if (!append_escaped(output, capacity, &used, ")", "")) return false;
+    output[used] = 0;
+    return true;
+}
+
+static bool build_image(char *output, size_t capacity, const char *alt,
+                        const char *source)
+{
+    size_t used = 0;
+    if (!append_escaped(output, capacity, &used, "![", "") ||
+        !append_escaped(output, capacity, &used, alt, "\\[]") ||
+        !append_escaped(output, capacity, &used, "](", "") ||
+        !append_escaped(output, capacity, &used, source, "\\()") ||
+        !append_escaped(output, capacity, &used, ")", "")) {
+        return false;
+    }
+    output[used] = 0;
+    return true;
+}
+
 static void commit_link(VerseApp *app)
 {
     const char *address = lv_textarea_get_text(app->link_address);
     const char *label = lv_textarea_get_text(app->link_text);
     const char *title = lv_textarea_get_text(app->link_title);
     char value[AETHER_MARKDOWN_BYTES];
-    int written = title[0]
-        ? snprintf(value, sizeof(value), "[%s](%s \"%s\")", label, address,
-                   title)
-        : snprintf(value, sizeof(value), "[%s](%s)", label, address);
-    if (written < 0 || (size_t)written >= sizeof(value) || !address[0] ||
-        !label[0]) {
+    if (!address[0] || !label[0] ||
+        !build_link(value, sizeof(value), label, address, title)) {
         if (app->status) {
             lv_label_set_text(app->status, "请填写链接地址和显示文字");
+        }
+        return;
+    }
+    if (verse_application_replace(&app->application, app->link_first,
+                                  app->link_last, value,
+                                  app->link_first +
+                                  aether_markdown_document_length(value))) {
+        close_toolbar_dialog(app);
+        app->refresh = true;
+    }
+}
+
+static void commit_image(VerseApp *app)
+{
+    const char *source = lv_textarea_get_text(app->image_source);
+    const char *alt = lv_textarea_get_text(app->image_alt);
+    char value[AETHER_MARKDOWN_BYTES];
+    if (!source[0] || !alt[0] ||
+        !build_image(value, sizeof(value), alt, source)) {
+        if (app->status) {
+            lv_label_set_text(app->status, "请填写图片来源和替代文字");
         }
         return;
     }
@@ -228,6 +307,8 @@ void commit_toolbar_dialog(VerseApp *app)
         commit_link(app);
     } else if (app->formula_dialog) {
         commit_formula(app);
+    } else if (app->image_dialog) {
+        commit_image(app);
     }
 }
 
@@ -278,6 +359,81 @@ bool open_link_dialog(VerseApp *app)
     lv_obj_t *commit = action_button(app, app->link_dialog, 326, 198, true);
     lv_obj_t *controls[] = {app->link_address, app->link_text, app->link_title,
                             cancel, commit};
+    if (!toolbar_dialog_focus(app, controls, sizeof(controls) / sizeof(controls[0]))) {
+        close_toolbar_dialog(app);
+        return false;
+    }
+    return true;
+}
+
+static void pick_image_file(lv_event_t *event)
+{
+    VerseApp *app = lv_event_get_user_data(event);
+    wchar_t path[AETHER_MARKDOWN_PATH] = {0};
+    OPENFILENAMEW dialog = {0};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = app->window;
+    dialog.lpstrFile = path;
+    dialog.nMaxFile = AETHER_MARKDOWN_PATH;
+    dialog.lpstrFilter = L"Images\0*.png;*.jpg;*.jpeg;*.gif;*.webp\0";
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
+    if (GetOpenFileNameW(&dialog)) {
+        char utf8[AETHER_MARKDOWN_PATH * 4];
+        if (WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8, sizeof(utf8),
+                                NULL, NULL)) {
+            lv_textarea_set_text(app->image_source, utf8);
+        }
+    }
+}
+
+bool open_image_dialog(VerseApp *app)
+{
+    int32_t first;
+    int32_t last;
+    if (!selection(app, &first, &last)) {
+        const AetherMarkdownDocument *note = app->tab->note;
+        first = app->editor ? (int32_t)lv_textarea_get_cursor_pos(app->editor) :
+            note->history[note->index].cursor;
+        last = first;
+    }
+    close_toolbar_dialog(app);
+    app->link_first = first;
+    app->link_last = last;
+    app->image_dialog = toolbar_dialog_box(app, 460, 240);
+    lv_obj_t *title = shell_label(app->image_dialog, "插入图片",
+                                  app->store.fonts.bold, app->theme.ink);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 24, 18);
+    lv_obj_t *source_label = shell_label(app->image_dialog, "来源",
+                                         app->store.fonts.ui, app->theme.soft);
+    lv_obj_align(source_label, LV_ALIGN_TOP_LEFT, 24, 66);
+    lv_obj_t *alt_label = shell_label(app->image_dialog, "描述",
+                                      app->store.fonts.ui, app->theme.soft);
+    lv_obj_align(alt_label, LV_ALIGN_TOP_LEFT, 24, 116);
+    app->image_source = field(app->image_dialog, "图片路径或网址", 48);
+    app->image_alt = field(app->image_dialog, "图片无法显示时的替代文字", 98);
+    lv_obj_set_pos(app->image_source, 138, 48);
+    lv_obj_set_pos(app->image_alt, 138, 98);
+    lv_obj_set_style_bg_color(app->image_source,
+                              lv_color_hex(app->theme.paper), 0);
+    lv_obj_set_style_bg_color(app->image_alt,
+                              lv_color_hex(app->theme.paper), 0);
+    lv_obj_t *hint = shell_label(app->image_dialog,
+        "也可以直接把图片粘贴或拖入文档。", app->store.fonts.ui,
+        app->theme.muted);
+    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 24, 148);
+    lv_obj_t *rule = shell_panel(app->image_dialog, 460, 1);
+    lv_obj_set_pos(rule, 0, 182);
+    shell_fill(rule, app->theme.line, 0);
+    lv_obj_t *choose = shell_button(app->image_dialog, UNAVAILABLE, 138, 32);
+    lv_obj_set_pos(choose, 24, 194);
+    (void)verse_icon(choose, "folder-open", app->theme.soft);
+    lv_obj_add_event_cb(choose, pick_image_file, LV_EVENT_CLICKED, app);
+    lv_obj_t *choose_label = shell_label(choose, "选择文件…",
+                                         app->store.fonts.ui, app->theme.soft);
+    lv_obj_align(choose_label, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_t *cancel = action_button(app, app->image_dialog, 304, 194, false);
+    lv_obj_t *commit = action_button(app, app->image_dialog, 384, 194, true);
+    lv_obj_t *controls[] = {app->image_source, app->image_alt, cancel, commit};
     if (!toolbar_dialog_focus(app, controls, sizeof(controls) / sizeof(controls[0]))) {
         close_toolbar_dialog(app);
         return false;

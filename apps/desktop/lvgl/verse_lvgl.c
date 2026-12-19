@@ -211,15 +211,15 @@ static void dispatch(VerseApp *app, Command action)
             open_table_picker(app);
             lv_unlock();
         }
-    } else if (action == IMAGE && app->tab && !app->read_only) {
-        (void)format_image_file(app);
-    } else if ((action == LINK || action == FORMULA_BLOCK) &&
+    } else if ((action == IMAGE || action == LINK || action == FORMULA_BLOCK) &&
                app->tab && !app->read_only) {
         if (app->refresh) {
             queue_command(app, action);
         } else {
             lv_lock();
-            if (action == LINK) {
+            if (action == IMAGE) {
+                (void)open_image_dialog(app);
+            } else if (action == LINK) {
                 (void)open_link_dialog(app);
             } else {
                 (void)open_formula_dialog(app);

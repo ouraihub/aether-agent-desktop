@@ -54,12 +54,9 @@ class IsolatedVerseLauncher:
 
 
 def type_ascii(window: Win32WindowDriver, text: str) -> None:
-    # Real keys exercise focus. Clipboard paste would invoke a Verse command.
-    punctuation = {":": (0xBA, True), "/": (0xBF, False),
-                   ".": (0xBE, False), "+": (0xBB, True)}
-    for char in text:
-        key, shift = punctuation.get(char, (ord(char.upper()), char.isupper()))
-        window.send_key(key, shift=shift)
+    # URLs and paths must bypass the user's active IME. WM_CHAR still traverses
+    # the owned product window and exercises its actual text field handling.
+    window.type_ascii(text)
 
 
 def capture(window: Win32WindowDriver, path: Path) -> Image.Image:

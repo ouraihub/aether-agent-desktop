@@ -314,6 +314,11 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
         msg == WM_DESTROY || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
         msg == WM_NCLBUTTONDOWN || msg == WM_MBUTTONDOWN) {
         cancel_ime(window);
+        if (msg == WM_KILLFOCUS || msg == WM_CANCELMODE) {
+            lv_lock();
+            paper_blink_reset(app);
+            lv_unlock();
+        }
     }
     if (ime.active && (msg == WM_CHAR ||
         ((msg == WM_KEYDOWN || msg == WM_KEYUP) &&
