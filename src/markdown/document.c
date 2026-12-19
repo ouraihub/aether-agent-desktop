@@ -1,4 +1,4 @@
-#include "notebook.h"
+#include "aether/markdown/storage.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -6,7 +6,7 @@
 
 #define BOM "\xef\xbb\xbf"
 
-void note_clear(Note *note)
+void aether_markdown_document_clear(AetherMarkdownDocument *note)
 {
     for (int i = 0; i <= note->last; ++i) {
         free(note->history[i].text);
@@ -14,12 +14,12 @@ void note_clear(Note *note)
     memset(note, 0, sizeof(*note));
 }
 
-const char *note_text(const Note *note)
+const char *aether_markdown_document_text(const AetherMarkdownDocument *note)
 {
     return note->history[note->index].text;
 }
 
-size_t note_offset(const char *text, int32_t position)
+size_t aether_markdown_document_offset(const char *text, int32_t position)
 {
     size_t offset = 0;
     while (text[offset] && position-- > 0) {
@@ -30,7 +30,7 @@ size_t note_offset(const char *text, int32_t position)
     return offset;
 }
 
-int32_t note_length(const char *text)
+int32_t aether_markdown_document_length(const char *text)
 {
     int32_t length = 0;
     while (*text) {
@@ -48,7 +48,7 @@ static bool word_scalar(uint32_t scalar)
            (scalar >= 0xac00 && scalar <= 0xd7af);
 }
 
-uint32_t note_word_count(const char *text)
+uint32_t aether_markdown_document_word_count(const char *text)
 {
     uint32_t words = 0;
     bool latin_word = false;
@@ -99,17 +99,18 @@ uint32_t note_word_count(const char *text)
     return words;
 }
 
-bool note_start(Note *note, const char *source, bool template_note)
+bool aether_markdown_document_start(
+    AetherMarkdownDocument *note, const char *source, bool template_note)
 {
     size_t len = strlen(source);
-    if (len >= NOTE_BYTES) {
+    if (len >= AETHER_MARKDOWN_BYTES) {
         return false;
     }
     char *copy = malloc(len + 1);
     if (!copy) {
         return false;
     }
-    note_clear(note);
+    aether_markdown_document_clear(note);
     if (!template_note) {
         memcpy(note->baseline, source, len + 1);
     }
@@ -126,18 +127,61 @@ bool note_start(Note *note, const char *source, bool template_note)
     return true;
 }
 
-bool note_edit(Note *note, const char *text, int32_t cursor)
+bool aether_markdown_document_find(
+    const AetherMarkdownDocument *note, const char *query,
+    int32_t from, bool forward, int32_t *start, int32_t *end)
+{
+    const char *text = note ? aether_markdown_document_text(note) : NULL;
+    size_t text_size = text ? strlen(text) : 0;
+    size_t query_size = query ? strlen(query) : 0;
+    size_t from_byte;
+    size_t found = SIZE_MAX;
+    if (!note || !query || !query_size || !text_size ||
+        query_size > text_size || from < 0 || !start || !end) {
+        return false;
+    }
+    from_byte = aether_markdown_document_offset(text, from);
+    if (forward) {
+        for (size_t i = from_byte; i + query_size <= text_size; ++i) {
+            if (!memcmp(text + i, query, query_size)) {
+                found = i;
+                break;
+            }
+        }
+    } else {
+        size_t limit = from_byte > text_size ? text_size : from_byte;
+        for (size_t i = 0; i + query_size <= limit; ++i) {
+            if (!memcmp(text + i, query, query_size)) {
+                found = i;
+            }
+        }
+    }
+    if (found == SIZE_MAX) {
+        return false;
+    }
+    *start = 0;
+    for (size_t i = 0; i < found; ++i) {
+        if ((text[i] & 0xc0) != 0x80) {
+            ++*start;
+        }
+    }
+    *end = *start + aether_markdown_document_length(query);
+    return true;
+}
+
+bool aether_markdown_document_edit(
+    AetherMarkdownDocument *note, const char *text, int32_t cursor)
 {
     if (strchr(text, '\r')) {
         return false;
     }
-    if (strcmp(note_text(note), text) == 0) {
+    if (strcmp(aether_markdown_document_text(note), text) == 0) {
         note->history[note->index].cursor = cursor;
         note->history[note->index].anchor = cursor;
         return true;
     }
     size_t size = strlen(text) + 1;
-    if (size > NOTE_BYTES) {
+    if (size > AETHER_MARKDOWN_BYTES) {
         return false;
     }
     char *copy = malloc(size);
@@ -148,39 +192,43 @@ bool note_edit(Note *note, const char *text, int32_t cursor)
     while (note->last > note->index) {
         free(note->history[note->last--].text);
     }
-    if (note->index == NOTE_HISTORY - 1) {
+    if (note->index == AETHER_MARKDOWN_HISTORY - 1) {
         free(note->history[0].text);
         memmove(note->history, note->history + 1,
-                sizeof(Revision) * (NOTE_HISTORY - 1));
+                sizeof(AetherMarkdownRevision) * (AETHER_MARKDOWN_HISTORY - 1));
         --note->index;
     }
-    note->history[++note->index] = (Revision){copy, cursor, cursor};
+    note->history[++note->index] = (AetherMarkdownRevision){copy, cursor, cursor};
     ++note->change;
     note->last = note->index;
     return true;
 }
 
-bool note_replace(Note *note, int32_t first, int32_t last, const char *value)
+bool aether_markdown_document_replace(
+    AetherMarkdownDocument *note, int32_t first, int32_t last,
+    const char *value)
 {
-    const char *text = note_text(note);
-    if (first < 0 || first > last || last > note_length(text)) {
+    const char *text = aether_markdown_document_text(note);
+    if (first < 0 || first > last ||
+        last > aether_markdown_document_length(text)) {
         return false;
     }
-    size_t start = note_offset(text, first);
-    const char *tail = text + note_offset(text, last);
+    size_t start = aether_markdown_document_offset(text, first);
+    const char *tail = text + aether_markdown_document_offset(text, last);
     size_t size = strlen(value);
     size_t rest = strlen(tail);
-    char changed[NOTE_BYTES];
+    char changed[AETHER_MARKDOWN_BYTES];
     if (size >= sizeof(changed) - start - rest) {
         return false;
     }
     memcpy(changed, text, start);
     memcpy(changed + start, value, size);
     memcpy(changed + start + size, tail, rest + 1);
-    return note_edit(note, changed, first + note_length(value));
+    return aether_markdown_document_edit(
+        note, changed, first + aether_markdown_document_length(value));
 }
 
-bool note_step(Note *note, int direction)
+bool aether_markdown_document_step(AetherMarkdownDocument *note, int direction)
 {
     int index = note->index + direction;
     if (index < 0 || index > note->last) {
@@ -191,13 +239,13 @@ bool note_step(Note *note, int direction)
     return true;
 }
 
-bool note_dirty(const Note *note)
+bool aether_markdown_document_dirty(const AetherMarkdownDocument *note)
 {
     if (note->recovered) {
         return true;
     }
     const char *p = note->baseline + (note->bom ? 3 : 0);
-    const char *text = note_text(note);
+    const char *text = aether_markdown_document_text(note);
     while (*p) {
         if (*p == '\r' && p[1] == '\n') {
             ++p;
@@ -209,9 +257,10 @@ bool note_dirty(const Note *note)
     return *text != 0;
 }
 
-bool note_prepare(const Note *note, NoteRequest *request)
+bool aether_markdown_document_prepare_save(
+    const AetherMarkdownDocument *note, AetherMarkdownStorageRequest *request)
 {
-    request->operation = SAVE;
+    request->operation = AETHER_MARKDOWN_SAVE;
     request->replace = note->path[0] && !wcscmp(note->path, request->path);
     if (request->replace) {
         memcpy(request->expected, note->baseline, strlen(note->baseline) + 1);
@@ -221,9 +270,9 @@ bool note_prepare(const Note *note, NoteRequest *request)
         memcpy(request->bytes, BOM, 3);
         count = 3;
     }
-    for (const char *p = note_text(note); *p; ++p) {
+    for (const char *p = aether_markdown_document_text(note); *p; ++p) {
         bool cr = note->crlf && *p == '\n';
-        if (count + (cr ? 2u : 1u) >= NOTE_BYTES) {
+        if (count + (cr ? 2u : 1u) >= AETHER_MARKDOWN_BYTES) {
             return false;
         }
         if (cr) {
@@ -235,19 +284,51 @@ bool note_prepare(const Note *note, NoteRequest *request)
     return true;
 }
 
-NoteResult note_finish(Note *note, const NoteRequest *request)
+AetherMarkdownBlockKind aether_markdown_block_kind(
+    const char *line, size_t length)
 {
-    if (request->result != DONE || request->operation == LIST) {
+    size_t start = 0;
+    if (!line) {
+        return AETHER_MARKDOWN_BLOCK_TEXT;
+    }
+    while (start < length && (line[start] == ' ' || line[start] == '\t')) {
+        ++start;
+    }
+    if (length - start >= 10 && !memcmp(line + start, "```mermaid", 10)) {
+        return AETHER_MARKDOWN_BLOCK_MERMAID;
+    }
+    if (length - start >= 4 && line[start] == '[') {
+        const char *close = memchr(line + start, ']', length - start);
+        if (close && (size_t)(close - line) + 1 < length && close[1] == ':') {
+            return AETHER_MARKDOWN_BLOCK_FOOTNOTE;
+        }
+    }
+    if (length - start >= 6 && line[start] == '>' &&
+        (line[start + 1] == ' ' || line[start + 1] == '\t') &&
+        line[start + 2] == '[' && line[start + 3] == '!') {
+        return AETHER_MARKDOWN_BLOCK_CALLOUT;
+    }
+    return AETHER_MARKDOWN_BLOCK_TEXT;
+}
+
+AetherMarkdownStorageResult aether_markdown_document_finish_storage(
+    AetherMarkdownDocument *note, const AetherMarkdownStorageRequest *request)
+{
+    if (request->result != AETHER_MARKDOWN_DONE) {
         return request->result;
     }
-    if (request->operation == LOAD) {
-        if (!note_start(note, request->bytes, false)) {
-            return LIMIT;
+    if (request->operation == AETHER_MARKDOWN_RENAME) {
+        memcpy(note->path, request->destination, sizeof(note->path));
+        return AETHER_MARKDOWN_DONE;
+    }
+    if (request->operation == AETHER_MARKDOWN_LOAD) {
+        if (!aether_markdown_document_start(note, request->bytes, false)) {
+            return AETHER_MARKDOWN_LIMIT;
         }
     } else {
         memcpy(note->baseline, request->bytes, strlen(request->bytes) + 1);
         note->recovered = false;
     }
     memcpy(note->path, request->path, sizeof(note->path));
-    return DONE;
+    return AETHER_MARKDOWN_DONE;
 }

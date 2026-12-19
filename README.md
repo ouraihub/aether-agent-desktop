@@ -1,6 +1,6 @@
-# Aether — Universal Agent Desktop
+# Aether — C Desktop Application Framework
 
-A cross-platform desktop workspace for managing and interacting with multiple Agent Runtimes through one application.
+This repository is building **Aether, a composable C17 application framework**, together with its first independent application, Verse. Aether provides application lifecycle, module assembly, configuration, background execution, diagnostics, resource shutdown, optional IO/process/network/storage modules, and build/test conventions so later applications can be assembled quickly. Verse, c-desk and c-autocode remain independent applications; they own their product rules, data and UI and are not Aether frontends.
 
 ## Project status
 
@@ -39,6 +39,8 @@ The project task board is the source of implementation progress:
 - [Project overview design](docs/design/README.md)
 - [Detailed implementation design](docs/design/detail/README.md)
 - [Code placement plan](docs/design/CODE_LAYOUT.md)
+- [C / Zig desktop app and component reuse roadmap](docs/design/DESKTOP_APP_REUSE_ROADMAP.md)
+- [Repository layout and product boundaries](docs/design/REPOSITORY_LAYOUT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Interface contracts](docs/INTERFACE_CONTRACTS.md)
 - [C17 engineering standards](docs/CODING_STANDARDS.md)
@@ -117,35 +119,41 @@ scripts\build-msvc.bat
 ```
 
 
-### Package the LVGL preview on Windows
+### Package Verse on Windows
 
 ```bat
 scripts\package-exe.bat
 ```
 
-The script produces `dist\aether_inkora_lvgl.exe` and
-`dist\aether-lvgl-x64.zip`. Use the ZIP when sharing the preview so the
-license notices travel with it. Compiled intermediates are cleaned after
-packaging. Pass `--keep-cache` to retain them for incremental builds.
+The script produces `dist\verse.exe` and `dist\aether-lvgl-x64.zip`. Use the
+ZIP when sharing the preview so the license notices travel with it. Compiled
+intermediates are cleaned after packaging. Pass `--keep-cache` to retain them
+for incremental builds. Verse's product, release and component milestones are
+in the [Verse roadmap](docs/design/DESKTOP_APP_REUSE_ROADMAP.md#verse-roadmap).
 
-### NAppGUI Frontend on Windows 11
+### Verse NAppGUI frontend on Windows 11
 
-The current desktop Frontend uses NAppGUI. Build the SDK separately with
-`NAPPGUI_DEMO=OFF` and `NAPPGUI_WEB=OFF`, then run the reproducible wrapper:
+NAppGUI is an optional Verse frontend, not the Aether framework entry point.
+Verse has two frontends: LVGL and NAppGUI, both consuming the shared Aether
+Markdown document and storage components. Build the SDK separately with
+`NAPPGUI_DEMO=OFF`
+and `NAPPGUI_WEB=OFF`, then run the reproducible wrapper:
 
 ```bat
 scripts\build-nappgui-frontend.bat
-start build\ui-native\windows-demo\aether_frontend_nappgui.exe
+start build\verse-nappgui-msvc\apps\desktop\nappgui\verse-nappgui.exe
 ```
+
+The Verse NAppGUI frontend is not connected to Aether Agent Backend or Runtime
+process orchestration yet. Its ownership, target boundary and implementation
+order are defined in [REPOSITORY_LAYOUT.md](docs/design/REPOSITORY_LAYOUT.md).
 
 Run `scripts\build-nappgui-frontend.bat --clean-after` to remove compiled
 build outputs after the preview EXE is copied. The CMake configuration and
 NAppGUI SDK remain available for the next build.
 
 Set `NAPPGUI_ROOT` before running the wrapper if the SDK is outside the default
-`build\ui-native\nappgui-sdk-msvc-env` directory. This Frontend prototype is
-not yet connected to Backend/Core business APIs and does not save credentials
-or start Runtime processes.
+`build\ui-native\nappgui-sdk-msvc-env` directory.
 For a clean CMake configure after changing the compiler or Python environment:
 
 ```bat

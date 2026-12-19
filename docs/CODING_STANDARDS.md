@@ -51,6 +51,21 @@ MSVC 应采用等价的严格警告策略，具体选项在真实工具链配置
 
 ### 2.3 可移植性建议
 
+### 2.4 成熟方案优先检索
+
+遇到复杂的基础设施、平台兼容、并发、IO、协议、序列化、构建系统、日志、进程管理或安全机制问题时，**必须先检索成熟方案，再决定实现方式**。检索顺序至少包括：官方文档和官方示例、目标项目的 GitHub 源码与测试、上游 issue/PR/release notes，以及必要的网络资料。不能因为“自己可以写”就直接闭门实现。
+
+调查结果必须回答：
+
+- 是否存在满足当前需求的标准库、平台能力或成熟开源实现；
+- 其版本、许可证、目标平台、构建方式、依赖、维护状态和已知限制；
+- 它的线程、阻塞、取消、超时、错误、所有权、关闭和资源语义是否满足 Aether 契约；
+- 采用、封装、局部适配、暂不采用或自研的理由，以及替换成本和验证计划。
+
+优先复用维护中的成熟实现，避免重复手写已有基础能力。引入第三方依赖仍必须遵守版本、许可证、平台支持、安全风险和升级策略要求；“成熟”不等于自动批准。只有现有方案不满足 Aether 的契约、平台边界或安全要求时，才自研，并将排除依据记录在对应设计/ADR 中。
+
+如果自研基础设施已经出现稳定的正确性失败，或调查发现成熟方案覆盖了同一问题，必须停止继续堆叠特判，重新比较替换或重构方案。未完成的调查不能把自研实现写成最佳实践，未完成的替换不能写成已接受选型。
+
 以下是面向跨平台实现的明确建议，不是已经完成的平台验证结论：
 
 - 不使用变长数组（VLA）或 Annex K 的可选边界检查接口作为可移植实现基础；选择容量明确、目标平台支持的实现。
@@ -74,6 +89,33 @@ MSVC 应采用等价的严格警告策略，具体选项在真实工具链配置
 | 文件 | `snake_case.c` / `snake_case.h` | `runtime_manager.c` |
 
 模块私有函数不得暴露到公共头文件。
+
+#### 公共模块前缀与对象命名
+
+C 没有命名空间，所有跨模块公共符号必须同时表达项目、模块、对象和操作。公共命名采用以下规则：
+
+| 公共对象 | 规则 | 示例 |
+| --- | --- | --- |
+| 公共类型 | `Aether` + `PascalCase` 模块名 + `PascalCase` 类型名 | `AetherMarkdownDocument` |
+| 公共函数 | `aether_<module>_<object>_<operation>` | `aether_markdown_document_prepare_save` |
+| 公共宏/容量 | `AETHER_<MODULE>_<NAME>` | `AETHER_MARKDOWN_BYTES` |
+| 公共头路径 | `include/aether/<module>/` | `include/aether/markdown/document.h` |
+| CMake target | `aether_<module>[_<capability>]` | `aether_markdown_document` |
+| 实现文件 | 模块内 `snake_case.c` | `src/markdown/document.c` |
+| 私有函数 | `static snake_case`，不带公共前缀也可以 | `prepare_save` |
+| 私有类型/字段 | 私有头或实现文件内使用模块局部命名 | `DocumentState`、`baseline` |
+
+公共函数名应准确表达是否执行副作用。准备快照但不写磁盘使用
+`aether_markdown_document_prepare_save`；真正执行存储使用
+`aether_markdown_storage_execute`；提交完成结果使用
+`aether_markdown_document_finish_storage`。不得用 `save` 掩盖“准备保存”与“执行保存”的区别。
+
+模块公共 API 不得使用产品名或具体前端名作为通用前缀。例如 Verse/Inkora 的
+`note_*`、`Note`、`inkora_*` 私有名字不能进入 Aether Markdown 公共头；它们只能保留在产品适配层，或在迁移期兼容头中短暂映射。最终公共头禁止用宏别名隐藏真实 API。
+
+公共命名长度不是缩写理由。长名称用于避免 C 全局符号冲突、支持搜索聚类和表达所有权；只在 `static` 私有函数、局部变量和紧密算法内部使用短名。禁止使用无模块归属的公共名称，如 `document_edit`、`save_file`、`manager_create`。
+
+新增公共模块时，先确定模块前缀、公共头目录、target 名称和所有权，再实现代码。重命名公共符号必须追踪全部调用方、测试和文档；不得保留平行实现或永久兼容别名。
 
 ### 3.2 头文件
 

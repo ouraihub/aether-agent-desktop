@@ -15,13 +15,14 @@ static bool ascii_identifier(char value)
 }
 
 static void style_span(lv_span_t *span, const lv_font_t *font, uint32_t color,
-                       bool strike, bool inline_code, const VerseTheme *theme)
+                       lv_text_decor_t decor, bool inline_code,
+                       const VerseTheme *theme)
 {
     lv_style_t *style = lv_span_get_style(span);
     lv_style_set_text_font(style, font);
     lv_style_set_text_color(style, lv_color_hex(color));
-    if (strike) {
-        lv_style_set_text_decor(style, LV_TEXT_DECOR_STRIKETHROUGH);
+    if (decor != LV_TEXT_DECOR_NONE) {
+        lv_style_set_text_decor(style, decor);
     }
     if (inline_code) {
         lv_style_set_bg_color(style, lv_color_hex(theme->inline_code));
@@ -31,10 +32,10 @@ static void style_span(lv_span_t *span, const lv_font_t *font, uint32_t color,
 }
 
 static void append_span(lv_obj_t *group, const char *text, uint32_t length,
-                        const lv_font_t *font, uint32_t color, bool strike,
+                        const lv_font_t *font, uint32_t color, lv_text_decor_t decor,
                         bool inline_code, const VerseTheme *theme)
 {
-    if (paper_span(group, text, length, font, color, strike, inline_code)) {
+    if (paper_span(group, text, length, font, color, decor, inline_code)) {
         return;
     }
     while (length != 0) {
@@ -50,7 +51,7 @@ static void append_span(lv_obj_t *group, const char *text, uint32_t length,
         buffer[part] = '\0';
         lv_span_t *span = lv_spangroup_add_span(group);
         lv_span_set_text(span, buffer);
-        style_span(span, font, color, strike, inline_code, theme);
+        style_span(span, font, color, decor, inline_code, theme);
         text += part;
         length -= part;
     }
@@ -94,7 +95,11 @@ void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
     while (index < length) {
         const char *marker = NULL;
         uint32_t marker_length = 0;
-        if (starts_at(text, length, index, "**", 2)) {
+        bool underline = starts_at(text, length, index, "<u>", 3);
+        if (underline) {
+            marker = "<u>";
+            marker_length = 3;
+        } else if (starts_at(text, length, index, "**", 2)) {
             marker = "**";
             marker_length = 2;
         } else if (text[index] == '`') {
@@ -114,8 +119,9 @@ void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
             index++;
             continue;
         }
+        uint32_t end_length = underline ? 4 : marker_length;
         uint32_t close = find_marker(text, length, index + marker_length,
-                                     marker, marker_length);
+                                     underline ? "</u>" : marker, end_length);
         if (close == length || close == index + marker_length) {
             index++;
             continue;
@@ -125,7 +131,8 @@ void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
                         false, false, theme);
         }
         bool code = marker[0] == '`';
-        bool strike = marker_length == 2 && marker[0] == '~';
+        lv_text_decor_t decor = underline ? LV_TEXT_DECOR_UNDERLINE :
+            marker[0] == '~' ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE;
         const lv_font_t *span_font = font;
         uint32_t span_color = color;
         if (marker_length == 2 && marker[0] == '*') {
@@ -140,8 +147,8 @@ void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
         }
         append_span(group, text + index + marker_length,
                     close - index - marker_length, span_font, span_color,
-                    strike, code, theme);
-        index = close + marker_length;
+                    decor, code, theme);
+        index = close + end_length;
         plain = index;
     }
     if (plain < length) {

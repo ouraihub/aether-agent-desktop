@@ -1,5 +1,7 @@
 # Aether 总体架构
 
+> [ADR-0014](adr/0014-framework-and-app-boundaries.md) 已将长期交付物确定为 C17 框架。本文保留原 Agent 桌面方案的依赖、安全和执行约束，作为现有实现与待迁移能力的基线；不要求独立 App 采用 Aether 的 Agent 模型或 Frontend。迁移安排见[框架与应用复用路线](design/DESKTOP_APP_REUSE_ROADMAP.md)。
+
 ## 1. 范围、状态与决策依据
 
 本文件维护模块职责、源码依赖、运行调用、部署与线程边界，以及权限执行边界。迁移来源为 [总规范](设计2.0.md) 原 §2–3、§5–6、§11–13、§15；这些章节现保留导航，不再维护第二份细则。
@@ -7,7 +9,7 @@
 Aether 管理 Runtime，而不是强行改造 Runtime。自研业务代码采用 C17，目标平台为 Windows / macOS / Linux。当前只有规范文档，没有已实现的模块、通信协议、线程池或安全沙箱；下述目录表示规划边界，不表示现有代码。
 
 - 已确定：前后端分离、Core 面向接口、独立 Runtime Adapter、显式资源所有权、异步事件驱动、初期进程内 Backend 通信。
-- 未确定：第三方库及版本、UI 与后台事件循环集成方式、线程数量、具体沙箱、首个接入 Runtime 与其协议版本。
+- 未确定：第三方库及版本、UI 与后台事件循环集成方式、线程数量、具体沙箱、首个接入 Runtime 与其协议版本。相关实现前必须先检索官方资料、GitHub 成熟实现和上游问题记录，再形成复用、适配、引入依赖或自研结论。
 - 契约字段、生命周期和并发语义见 [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md)；C 实现、日志、依赖与质量门槛见 [CODING_STANDARDS.md](CODING_STANDARDS.md)。历史决策与依据见 [ADR 索引](adr/README.md)。
 
 “必须/禁止”是硬约束；“建议/候选”不是已批准选型。补充边界说明不代表第三方 Runtime 已提供对应控制能力。

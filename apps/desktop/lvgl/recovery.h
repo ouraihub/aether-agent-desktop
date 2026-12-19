@@ -1,12 +1,12 @@
 #ifndef VERSE_RECOVERY_H
 #define VERSE_RECOVERY_H
 
-#include "notebook.h"
+#include "aether/markdown/document.h"
 
 typedef struct RecoveryRecord {
-    wchar_t path[NOTE_PATH];
-    wchar_t key[NOTE_PATH];
-    char text[NOTE_BYTES];
+    wchar_t path[AETHER_MARKDOWN_PATH];
+    wchar_t key[AETHER_MARKDOWN_PATH];
+    char text[AETHER_MARKDOWN_BYTES];
     int32_t cursor;
     uint64_t id;
 } RecoveryRecord;
@@ -21,7 +21,8 @@ typedef enum RecoveryResult {
 
 /* Serialize calls (including across instances sharing a draft). Inputs are
  * borrowed NUL-terminated strings. Use a local Markdown path (metadata only;
- * key ignored), or L"" and a stable nonempty untitled key under NOTE_PATH.
+ * key ignored), or L"" and a stable nonempty untitled key under
+ * AETHER_MARKDOWN_PATH.
  * Text is UTF-8 LF; cursor counts Unicode code points. Reads return a fully
  * owned snapshot on DONE only, never a binding or permission to save. */
 RecoveryResult recovery_write(const wchar_t *path, const wchar_t *untitled_key,

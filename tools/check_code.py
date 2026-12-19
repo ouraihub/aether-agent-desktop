@@ -8,7 +8,7 @@ import pathlib
 import sys
 import unicodedata
 
-EXCLUDED_PARTS = {".git", "build", "third_party"}
+EXCLUDED_PARTS = {".git", ".venv", "build", "third_party"}
 CODE_SUFFIXES = {".c", ".h", ".cmake", ".py"}
 C_SUFFIXES = {".c", ".h"}
 

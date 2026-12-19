@@ -1,32 +1,34 @@
 if(NOT WIN32)
-    message(STATUS "Aether Inkora LVGL experiment is Windows-only")
+    message(STATUS "Verse LVGL frontend requires Windows")
     return()
 endif()
 
-set(inkora_workspace "${CMAKE_CURRENT_BINARY_DIR}/workspace")
-file(MAKE_DIRECTORY "${inkora_workspace}")
+set(verse_sample_workspace "${CMAKE_CURRENT_BINARY_DIR}/workspace")
+file(MAKE_DIRECTORY "${verse_sample_workspace}")
 configure_file(
-    "${PROJECT_SOURCE_DIR}/docs/inkora-reference/雨后手记.md"
-    "${inkora_workspace}/雨后手记.md"
+    "${CMAKE_CURRENT_LIST_DIR}/verse_sample.md"
+    "${verse_sample_workspace}/verse_sample.md"
     COPYONLY
 )
 # Embed the isolated fixture, never an absolute path into a developer's tree.
-file(READ "${inkora_workspace}/雨后手记.md" sample HEX)
+file(READ "${verse_sample_workspace}/verse_sample.md" sample HEX)
 string(REGEX REPLACE "(..)" "0x\\1," sample "${sample}")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/sample.h"
     CONTENT "static const unsigned char sample[] = { @sample@ 0 };\n" @ONLY)
 include(palettes.cmake)
 
-add_library(verse_documents STATIC notebook.c)
-add_library(verse_storage STATIC files_win32.c recovery.c)
-target_link_libraries(verse_storage PRIVATE verse_documents)
-add_executable(aether_inkora_lvgl WIN32
-    verse.c window.c dialogs.c editor.c shell.c markdown.c inline.c fonts.c palettes.c
-    paper.c paper_input.c drafts.c)
+add_executable(verse_lvgl WIN32
+    verse_lvgl.c entry.c window.c window_render.c dialogs.c file_tools.c editor.c
+    shell.c menu.c paragraph.c
+    markdown.c inline.c fonts.c palettes.c paper.c paper_input.c drafts.c find.c
+    format.c document_page.c editor_toolbar.c icons.c dialog_toolbar.c table_toolbar.c
+    table_picker.c table_view.c)
+set_target_properties(verse_lvgl PROPERTIES OUTPUT_NAME "verse-lvgl")
 if(BUILD_TESTING)
     add_executable(verse_test ${PROJECT_SOURCE_DIR}/tests/e2e/verse_test.c)
     target_include_directories(verse_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(verse_test PRIVATE verse_documents verse_storage)
+    target_link_libraries(verse_test PRIVATE
+        aether_markdown_document aether_markdown_storage verse_recovery)
     target_compile_options(verse_test PRIVATE /W4 /WX /utf-8)
     set_target_properties(verse_test PROPERTIES
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -41,15 +43,24 @@ if(BUILD_TESTING)
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_test(NAME verse_palette_matrix COMMAND verse_palettes)
 endif()
-target_include_directories(aether_inkora_lvgl PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(aether_inkora_lvgl PRIVATE verse_documents verse_storage
+target_include_directories(verse_lvgl PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(verse_lvgl PRIVATE
+    aether_markdown_document aether_markdown_storage verse_recovery
+    verse_application
     aether_lvgl comdlg32 shell32 ole32 imm32)
-target_compile_features(aether_inkora_lvgl PRIVATE c_std_17)
-foreach(target IN ITEMS verse_documents verse_storage aether_inkora_lvgl)
+# LVGL exposes its public headers through the integration target. Keep this
+# explicit for the static target and for toolchains that do not propagate
+# third-party include paths from an ALIAS target.
+target_include_directories(verse_lvgl PRIVATE
+    ${PROJECT_SOURCE_DIR}/third_party/lvgl/include)
+target_compile_features(verse_lvgl PRIVATE c_std_17)
+foreach(target IN ITEMS aether_markdown_document aether_markdown_storage
+        verse_application verse_recovery verse_lvgl)
     target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
 endforeach()
 if(MSVC)
     # The portable toolchain's debug DLLs are not on a normal user's PATH.
-    set_target_properties(lvgl verse_documents verse_storage aether_inkora_lvgl PROPERTIES
+    set_target_properties(verse_lvgl verse_recovery
+        PROPERTIES
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()

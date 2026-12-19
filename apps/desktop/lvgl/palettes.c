@@ -4,7 +4,7 @@
 #include <string.h>
 #include <windows.h>
 
-#include "palettes_data.h"
+#include "verse_palettes_data.h"
 
 static const char *const verse_code_follow_name = "跟随界面";
 
@@ -111,7 +111,7 @@ static bool preference_path(wchar_t *path, size_t capacity)
     }
     wchar_t directory[MAX_PATH];
     int written = _snwprintf_s(directory, sizeof(directory) / sizeof(directory[0]),
-                                _TRUNCATE, L"%ls\\Aether\\Inkora", root);
+                                _TRUNCATE, L"%ls\\Aether\\Verse", root);
     if (written < 0) {
         return false;
     }

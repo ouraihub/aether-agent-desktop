@@ -11,7 +11,7 @@ typedef struct DraftJob {
     HANDLE thread;
     Tab *origin;
     wchar_t key[64];
-    char text[NOTE_BYTES];
+    char text[AETHER_MARKDOWN_BYTES];
     int32_t cursor;
     uint64_t change;
     bool remove;
@@ -78,9 +78,9 @@ void draft_restore(VerseApp *app)
         tab->lease = lease;
         tab->checkpoint = true;
         memcpy(tab->draft_key, confirmed.key, (wcslen(confirmed.key) + 1) * sizeof(wchar_t));
-        tab->note.recovered = true;
-        tab->note.history[0].cursor = confirmed.cursor;
-        tab->note.history[0].anchor = confirmed.cursor;
+        tab->note->recovered = true;
+        tab->note->history[0].cursor = confirmed.cursor;
+        tab->note->history[0].anchor = confirmed.cursor;
         app->reveal = true;
     }
 }
@@ -147,8 +147,8 @@ static bool due(Tab *tab, uint64_t now)
     if (tab->due && now < tab->due) {
         return false;
     }
-    bool dirty = note_dirty(&tab->note);
-    if (tab->checkpoint == dirty && (!dirty || tab->saved_change == tab->note.change)) {
+    bool dirty = aether_markdown_document_dirty(tab->note);
+    if (tab->checkpoint == dirty && (!dirty || tab->saved_change == tab->note->change)) {
         tab->due = 0;
         return false;
     }
@@ -178,10 +178,11 @@ void draft_tick(VerseApp *app)
             return;
         }
         job->origin = tab;
-        job->change = tab->note.change;
-        job->remove = !note_dirty(&tab->note);
+        job->change = tab->note->change;
+        job->remove = !aether_markdown_document_dirty(tab->note);
         if (!job->remove) {
-            Revision *rev = &tab->note.history[tab->note.index];
+            AetherMarkdownRevision *rev = &tab->note->history[
+                tab->note->index];
             memcpy(job->text, rev->text, strlen(rev->text) + 1);
             job->cursor = tab == app->tab && app->editor ?
                 (int32_t)lv_textarea_get_cursor_pos(app->editor) : rev->cursor;

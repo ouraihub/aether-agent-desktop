@@ -19,6 +19,7 @@ ADR记录已发生的决策及原因，不把候选当批准清单。当前已�
 | [0011：Runtime协议与顺序](0011-runtime-protocol-order.md) | 已接受，接入决策 | 首OMP18.18.0 RPCv2再Pi、调查目录/Native范围；真实握手非完整Adapter |
 | [0012：普通SQLite JSON凭据](0012-sqlite-credentials.md) | 已接受，用户明确选择 | OMP18.18.0式明文JSON/TEXT；部分替代0008§5与架构敏感存储规则，不改变授权/不回显；实现证据见ENG-07-C |
 | [0013：libcurl HTTP传输](0013-libcurl-transport.md) | 已接受，用户明确选择 | 固定libcurl8.23.0/Windows Schannel；替换资源验收失败的WinHTTP实验，接口与资源/TLS场景验收另计 |
+| [0014：Aether框架与独立应用](0014-framework-and-app-boundaries.md) | 已接受，工程边界；迁移未执行 | Aether 交付框架；App 与各自组件工程独立，共仓不等于产品或依赖合并 |
 
 当前规则维护在 [ARCHITECTURE.md](../ARCHITECTURE.md)、[INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md)、[CODING_STANDARDS.md](../CODING_STANDARDS.md)；任务入口为 [AGENTS.md](../../AGENTS.md)。ADR 解释原因，不另建一套可漂移的详细规则。
 

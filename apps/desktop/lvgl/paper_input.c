@@ -3,15 +3,15 @@
 #include <stdio.h>
 #include <string.h>
 
-static Revision *current(VerseApp *app)
+static AetherMarkdownRevision *current(VerseApp *app)
 {
-    Note *note = &app->tab->note;
+    AetherMarkdownDocument *note = app->tab->note;
     return &note->history[note->index];
 }
 
 static void select_stop(VerseApp *app, int index, bool extend)
 {
-    Revision *rev = current(app);
+    AetherMarkdownRevision *rev = current(app);
     rev->cursor = app->map->stops[index].pos;
     if (!extend) {
         rev->anchor = rev->cursor;
@@ -23,7 +23,7 @@ static void select_stop(VerseApp *app, int index, bool extend)
 
 static bool change(VerseApp *app, int first, int last, const char *value)
 {
-    if (!note_replace(&app->tab->note, first, last, value)) {
+    if (!aether_markdown_document_replace(app->tab->note, first, last, value)) {
         lv_label_set_text(app->status, "无法更改正文，请检查 16 KiB 限制");
         return false;
     }
@@ -35,8 +35,8 @@ static bool change(VerseApp *app, int first, int last, const char *value)
 
 static bool protected_gap(const char *text, int from, int to)
 {
-    const char *p = text + note_offset(text, from);
-    const char *end = text + note_offset(text, to);
+    const char *p = text + aether_markdown_document_offset(text, from);
+    const char *end = text + aether_markdown_document_offset(text, to);
     for (; p < end; ++p) {
         if (p[0] == '|' || !strncmp(p, "```", 3)) {
             return true;
@@ -50,7 +50,7 @@ static bool protected_gap(const char *text, int from, int to)
 static void erase(VerseApp *app, int index, bool back)
 {
     PaperMap *map = app->map;
-    Revision *rev = current(app);
+    AetherMarkdownRevision *rev = current(app);
     int first = LV_MIN(rev->cursor, rev->anchor);
     int last = LV_MAX(rev->cursor, rev->anchor);
     if (first == last) {
@@ -78,7 +78,7 @@ void commit_input(VerseApp *app, const char *utf8)
         source_commit(app, utf8);
         return;
     }
-    Revision *rev = current(app);
+    AetherMarkdownRevision *rev = current(app);
     int from = LV_MIN(rev->cursor, rev->anchor);
     int to = LV_MAX(rev->cursor, rev->anchor);
     change(app, from, to, utf8);
@@ -106,7 +106,7 @@ static void character(VerseApp *app, wchar_t ch)
 static bool navigate(VerseApp *app, WPARAM key)
 {
     PaperMap *map = app->map;
-    Revision *rev = current(app);
+    AetherMarkdownRevision *rev = current(app);
     int i = paper_index(map, rev->cursor);
     PaperStop *at = &map->stops[i];
     bool extend = GetKeyState(VK_SHIFT) < 0;
@@ -147,7 +147,11 @@ static bool navigate(VerseApp *app, WPARAM key)
             case VK_RETURN: commit_input(app, "\n"); return true;
             case VK_BACK:
             case VK_DELETE: erase(app, i, key == VK_BACK); return true;
-            case VK_ESCAPE: extend = false; break;
+            case VK_ESCAPE:
+                app->table_tools_open = app->table_click_pending = false;
+                table_toolbar_update(app);
+                extend = false;
+                break;
             default: return false;
         }
     }
@@ -162,12 +166,70 @@ static bool inside(lv_obj_t *obj, int x, int y)
     return x >= area.x1 && x <= area.x2 && y >= area.y1 && y <= area.y2;
 }
 
+static void position_format_bar(VerseApp *app)
+{
+    lv_obj_t *bar = app->format;
+    const AetherMarkdownRevision *rev = current(app);
+    lv_obj_set_hidden(bar, true);
+    if (app->dragging || rev->anchor == rev->cursor) {
+        return;
+    }
+    const PaperMap *map = app->map;
+    const PaperStop *first = &map->stops[paper_index(map, LV_MIN(rev->anchor,
+                                                               rev->cursor))];
+    const PaperStop *last = &map->stops[paper_index(map, LV_MAX(rev->anchor,
+                                                              rev->cursor))];
+    if (first == last || first->y != last->y) {
+        return;
+    }
+    lv_area_t doc, view;
+    lv_obj_get_coords(app->document, &doc);
+    lv_obj_get_coords(app->paper, &view);
+    int32_t width = lv_obj_get_style_width(bar, LV_PART_MAIN);
+    int32_t height = lv_obj_get_style_height(bar, LV_PART_MAIN);
+    if (width + 8 > lv_area_get_width(&view)) {
+        return;
+    }
+    int32_t anchor = doc.y1 + first->y;
+    if (anchor < view.y1 || anchor > view.y2) {
+        return;
+    }
+    /* The visible glyph is drawn at the line origin. Keep the panel above
+     * the glyph box, with a stable gap after the document has scrolled. */
+    int32_t y = anchor - height - 8;
+    if (y < view.y1 + 4) {
+        y = anchor + first->height + 6;
+    }
+    if (y + height > view.y2 - 3) {
+        return;
+    }
+    int32_t x = doc.x1 + (first->x + last->x - width) / 2;
+    lv_obj_set_floating(bar, true);
+    lv_obj_move_foreground(bar);
+    lv_obj_set_pos(bar, LV_CLAMP(view.x1 + 4, x, view.x2 - width - 3), y);
+    lv_obj_set_hidden(bar, false);
+}
+
 static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
 {
     int x = (short)LOWORD(data), y = (short)HIWORD(data);
     if (msg == WM_LBUTTONDOWN) {
         if (!inside(app->paper, x, y) ||
             (!lv_obj_is_hidden(app->format) && inside(app->format, x, y))) {
+            return false;
+        }
+        if (app->table_toolbar && inside(app->table_toolbar, x, y)) {
+            return false;
+        }
+        for (uint32_t i = 0; i < lv_obj_get_child_count(app->document); ++i) {
+            lv_obj_t *child = lv_obj_get_child(app->document, (int32_t)i);
+            if (lv_obj_check_type(child, &lv_table_class) && inside(child, x, y)) {
+                return false;
+            }
+        }
+        app->table_tools_open = app->table_click_pending = false;
+        table_toolbar_update(app);
+        if (!app->map->used) {
             return false;
         }
         app->dragging = true;
@@ -180,22 +242,10 @@ static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
     int hit = paper_nearest(app->map, x - doc.x1, y - doc.y1);
     select_stop(app, hit, msg != WM_LBUTTONDOWN || (key & MK_SHIFT));
     app->dragging = msg != WM_LBUTTONUP;
-    Revision *rev = current(app);
-    bool tools = !app->dragging && rev->cursor != rev->anchor;
-    if (tools) {
-        int a = paper_index(app->map, rev->anchor);
-        int b = paper_index(app->map, rev->cursor);
-        PaperStop *top = &app->map->stops[LV_MIN(a, b)];
-        PaperStop *bottom = &app->map->stops[LV_MAX(a, b)];
-        lv_obj_get_coords(app->document, &doc);
-        int32_t tool_y = doc.y1 + top->y - 44;
-        if (tool_y < 46) {
-            tool_y = doc.y1 + bottom->y + bottom->height + 8;
-        }
-        tools = tool_y + 36 < app->height - 28 && top->y == bottom->y;
-        lv_obj_set_pos(app->format, LV_CLAMP(5, x - 100, app->width - 210), tool_y);
+    position_format_bar(app);
+    if (!app->dragging) {
+        table_toolbar_update(app);
     }
-    lv_obj_set_hidden(app->format, !tools);
     return true;
 }
 
@@ -209,16 +259,19 @@ bool paper_message(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
     lv_lock();
     if (msg == WM_CAPTURECHANGED) {
         app->dragging = false;
-    } else if (!app->transition && !app->menu && app->document && !app->editor) {
+    } else if (!app->transition && !app->menu && !app->read_only &&
+               !app->paragraph_popup && !app->dialog_overlay &&
+               app->document && !app->editor) {
         if (app->preview && msg != WM_CHAR) {
             update_preview(app);
         }
-        if (app->map->used) {
+        if (app->map->used || msg == WM_LBUTTONDOWN || msg == WM_CHAR) {
             if (msg == WM_CHAR) {
                 character(app, (wchar_t)key);
                 handled = true;
             } else if (msg == WM_KEYDOWN) {
-                handled = navigate(app, key);
+                handled = (key == VK_ESCAPE && !lv_obj_is_hidden(app->format)) ||
+                          navigate(app, key);
             } else {
                 handled = pointer(app, msg, key, data);
             }
@@ -238,13 +291,27 @@ bool paper_message(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
 
 void paper_command(VerseApp *app, Command command)
 {
-    Revision *rev = current(app);
+    AetherMarkdownRevision *rev = current(app);
+    if (command == LINE_ENDING) {
+        if (verse_application_toggle_crlf(&app->application)) {
+            app->refresh = true;
+        }
+        return;
+    }
+    if (command == DELETE_SELECTION) {
+        int first = LV_MIN(rev->anchor, rev->cursor);
+        int last = LV_MAX(rev->anchor, rev->cursor);
+        if (first != last) {
+            (void)change(app, first, last, "");
+        }
+        return;
+    }
     int first = LV_MIN(rev->anchor, rev->cursor);
     int last = LV_MAX(rev->anchor, rev->cursor);
-    char value[NOTE_BYTES];
+    char value[AETHER_MARKDOWN_BYTES];
     if (command == SELECT_ALL) {
         rev->anchor = 0;
-        rev->cursor = note_length(rev->text);
+        rev->cursor = aether_markdown_document_length(rev->text);
         lv_obj_invalidate(app->document);
     } else if (command == PASTE) {
         if (paste_text(app->window, value)) {
@@ -253,7 +320,8 @@ void paper_command(VerseApp *app, Command command)
             lv_label_set_text(app->status, "无法粘贴，请检查格式和长度");
         }
     } else if (first != last) {
-        size_t a = note_offset(rev->text, first), b = note_offset(rev->text, last);
+        size_t a = aether_markdown_document_offset(rev->text, first);
+        size_t b = aether_markdown_document_offset(rev->text, last);
         if (command == CUT || command == COPY) {
             if (!copy_text(app->window, rev->text + a, (int)(b - a))) {
                 lv_label_set_text(app->status, "无法复制选区");
@@ -275,7 +343,7 @@ void paper_command(VerseApp *app, Command command)
                                        (int)(b - a - l - r), rev->text + a + l) :
                               snprintf(value, sizeof(value), "%s%.*s%s", left,
                                        (int)(b - a), rev->text + a, right);
-            if (n > 0 && n < NOTE_BYTES && change(app, first, last, value)) {
+            if (n > 0 && n < AETHER_MARKDOWN_BYTES && change(app, first, last, value)) {
                 current(app)->anchor = first;
             }
         }

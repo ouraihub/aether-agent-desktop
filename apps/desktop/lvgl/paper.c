@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "paper.h"
+#include "table_view.h"
 #include <stdlib.h>
 
 /* Layout, mouse hit tests and IME all use the same insertion stops, relative
@@ -20,14 +21,17 @@ void paper_line(lv_obj_t *group, const char *text, uint32_t length)
         ++map->used;
     }
     PaperLine *line = &map->lines[map->count++];
-    *line = (PaperLine){group, map->used, map->used, map->scalar[text + length - map->source]};
+    int32_t limit = length == 0 ?
+        aether_markdown_document_length(map->source) :
+        map->scalar[text + length - map->source];
+    *line = (PaperLine){group, map->used, map->used, limit};
     lv_obj_set_user_data(group, line);
 }
 
 /* The Markdown parser supplies actual slices, not strings to search for.
  * Repeated words and hidden markup thus have distinct source positions. */
 bool paper_span(lv_obj_t *group, const char *text, uint32_t length,
-                const lv_font_t *font, uint32_t color, bool strike, bool code)
+                const lv_font_t *font, uint32_t color, lv_text_decor_t decor, bool code)
 {
     PaperLine *line = lv_obj_get_user_data(group);
     if (!line) {
@@ -46,7 +50,7 @@ bool paper_span(lv_obj_t *group, const char *text, uint32_t length,
         }
         int32_t width = lv_font_get_glyph_width(font, ch, 0);
         map->stops[map->used++] = (PaperStop){pos, 0, 0, width, 0, ch, color,
-                                              font, strike, code};
+                                              font, decor, code};
     }
     line->end = map->used;
     return true;
@@ -75,10 +79,10 @@ static void measure(PaperMap *map, PaperLine *line)
         stop->height = height;
         x += stop->width;
     }
-    if (line->first != line->end || lv_obj_has_class(group, &lv_spangroup_class)) {
+    /* Only the custom text runs own their height. Gap and placeholder
+     * containers provide an insertion stop without surrendering layout. */
+    if (lv_obj_has_class(group, &lv_spangroup_class)) {
         lv_obj_set_height(group, height + y);
-    } else {
-        map->stops[line->first].height = 10;
     }
 }
 
@@ -115,16 +119,36 @@ int paper_nearest(const PaperMap *map, int32_t x, int32_t y)
 
 bool paper_caret(VerseApp *app, lv_area_t *area)
 {
-    if (!app->document || app->editor || !app->map->used || !app->tab) {
+    if (!app->document || app->editor || !app->tab) {
         return false;
     }
-    Note *note = &app->tab->note;
-    int i = paper_index(app->map, note->history[note->index].cursor);
+    const AetherMarkdownDocument *note = app->tab->note;
+    int32_t cursor = note->history[note->index].cursor;
+    AetherMarkdownTableCell cell;
+    if (verse_application_table_cell(&app->application, cursor, &cell) &&
+        cell.row != 1) {
+        lv_obj_t *table = table_control_at(app, cell.first);
+        uint32_t row = cell.row > 1 ? (uint32_t)(cell.row - 1) : 0;
+        if (table && verse_table_view_cell_area(table, row,
+                                                (uint32_t)cell.column, area)) {
+            int32_t height = lv_font_get_line_height(app->store.fonts.body);
+            int32_t inset = lv_obj_get_style_pad_left(table, LV_PART_ITEMS);
+            int32_t x = LV_MIN(area->x1 + inset, area->x2);
+            int32_t y = area->y1 + LV_MAX(0, (lv_area_get_height(area) - height) / 2);
+            lv_area_set(area, x, y, x + 1, LV_MIN(area->y2, y + height - 1));
+            return true;
+        }
+    }
+    if (!app->map->used) {
+        return false;
+    }
+    int i = paper_index(app->map, cursor);
     PaperStop *stop = &app->map->stops[i];
     lv_area_t doc;
     lv_obj_get_coords(app->document, &doc);
     int32_t x = doc.x1 + stop->x, y = doc.y1 + stop->y;
-    lv_area_set(area, x, y, x + 1, y + stop->height - 1);
+    int32_t width = LV_MAX(2, (int32_t)GetDpiForWindow(app->window) / 96);
+    lv_area_set(area, x, y, x + width - 1, y + stop->height - 1);
     return true;
 }
 
@@ -149,8 +173,8 @@ static void paint(lv_event_t *event)
     if (!app->tab || app->transition) {
         return;
     }
-    Note *note = &app->tab->note;
-    Revision *rev = &note->history[note->index];
+    AetherMarkdownDocument *note = app->tab->note;
+    AetherMarkdownRevision *rev = &note->history[note->index];
     int32_t start = LV_MIN(rev->cursor, rev->anchor);
     int32_t end = LV_MAX(rev->cursor, rev->anchor);
     lv_layer_t *layer = lv_event_get_layer(event);
@@ -177,7 +201,7 @@ static void paint(lv_event_t *event)
         if (stop->letter) {
             label.font = stop->font;
             label.color = lv_color_hex(stop->color);
-            label.decor = stop->strike ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE;
+            label.decor = stop->decor;
             lv_draw_character(layer, &label, &p, stop->letter);
         }
     }
@@ -194,11 +218,43 @@ void paper_attach(VerseApp *app)
     lv_obj_add_event_cb(app->document, paint, LV_EVENT_DRAW_POST, app);
 }
 
+static void table_cell_selected(lv_event_t *event)
+{
+    lv_obj_t *table = lv_event_get_current_target(event);
+    VerseApp *app = lv_event_get_user_data(event);
+    if (!app->tab || app->editor || app->read_only) {
+        return;
+    }
+    uint32_t row = 0;
+    uint32_t column = 0;
+    lv_table_get_selected_cell(table, &row, &column);
+    int32_t start = (int32_t)(intptr_t)lv_obj_get_user_data(table);
+    AetherMarkdownTableCell cell;
+    if (!verse_application_table_cell_at(&app->application, start,
+                                          row, column, &cell)) {
+        return;
+    }
+    AetherMarkdownRevision *revision = &app->tab->note->history[
+        app->tab->note->index];
+    revision->anchor = revision->cursor = cell.first;
+    bool double_click = app->table_click_pending &&
+        app->table_click_cell == cell.first &&
+        lv_tick_elaps(app->table_click_tick) <= GetDoubleClickTime();
+    app->table_click_pending = !double_click;
+    app->table_click_tick = lv_tick_get();
+    app->table_click_cell = cell.first;
+    if (double_click) {
+        app->table_tools_open = true;
+    }
+    table_toolbar_update(app);
+    lv_obj_invalidate(app->document);
+}
+
 void paper_render(VerseApp *app)
 {
     PaperMap *map = app->map;
     map->used = map->count = 0;
-    map->source = note_text(&app->tab->note);
+    map->source = aether_markdown_document_text(app->tab->note);
     int32_t scalar = 0;
     for (int i = 0;; ++i) {
         map->scalar[i] = scalar;
@@ -209,6 +265,14 @@ void paper_render(VerseApp *app)
     }
     verse_markdown_render(app->document, map->source, &app->theme, &app->store.fonts);
     map->source = NULL;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(app->document); ++i) {
+        lv_obj_t *table = lv_obj_get_child(app->document, (int32_t)i);
+        if (lv_obj_check_type(table, &lv_table_class)) {
+            lv_obj_set_clickable(table, !app->editor && !app->read_only);
+            lv_obj_add_event_cb(table, table_cell_selected,
+                                LV_EVENT_VALUE_CHANGED, app);
+        }
+    }
     if (app->editor) {
         return;
     }
@@ -231,8 +295,11 @@ void paper_render(VerseApp *app)
             map->stops[j].y += area.y1 - doc.y1;
         }
     }
-    Revision *rev = &app->tab->note.history[app->tab->note.index];
-    if (map->used && rev->cursor == rev->anchor) {
+    AetherMarkdownRevision *rev = &app->tab->note->history[
+        app->tab->note->index];
+    AetherMarkdownTableCell cell;
+    if (map->used && rev->cursor == rev->anchor &&
+        !verse_application_table_cell(&app->application, rev->cursor, &cell)) {
         int idx = paper_index(map, rev->cursor);
         rev->cursor = map->stops[idx].pos;
         rev->anchor = rev->cursor;
@@ -241,4 +308,5 @@ void paper_render(VerseApp *app)
         paper_reveal(app);
     }
     lv_obj_invalidate(app->document);
+    table_toolbar_update(app);
 }

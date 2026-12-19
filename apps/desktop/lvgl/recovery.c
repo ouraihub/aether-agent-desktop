@@ -8,7 +8,8 @@
  * magic/version, kind, id, cursor, UTF-16 identity units, UTF-8 bytes,
  * checksum, then identity (path OR untitled key) and text. */
 #define HEADER 32u
-#define MAX_RECORD (HEADER + (NOTE_PATH - 1u) * sizeof(wchar_t) + NOTE_BYTES - 1u)
+#define MAX_RECORD (HEADER + (AETHER_MARKDOWN_PATH - 1u) * sizeof(wchar_t) + \
+                   AETHER_MARKDOWN_BYTES - 1u)
 #define SCAN_LIMIT 256u
 
 static uint64_t last_id;
@@ -30,9 +31,9 @@ static RecoveryResult missing_or_error(void)
 /* Only create our own directories. A partial first run can be resumed. */
 static RecoveryResult directory(wchar_t *root, bool create)
 {
-    static const wchar_t *const parts[] = {L"\\Aether", L"\\Inkora", L"\\recovery"};
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", root, NOTE_PATH);
-    if (n >= NOTE_PATH) {
+    static const wchar_t *const parts[] = {L"\\Aether", L"\\Verse", L"\\recovery"};
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", root, AETHER_MARKDOWN_PATH);
+    if (n >= AETHER_MARKDOWN_PATH) {
         return RECOVERY_LIMIT;
     }
     if (!n || !local_path(root)) {
@@ -43,7 +44,7 @@ static RecoveryResult directory(wchar_t *root, bool create)
     }
     for (size_t i = 0; i < _countof(parts); ++i) {
         size_t length = wcslen(parts[i]);
-        if (n + length >= NOTE_PATH) {
+        if (n + length >= AETHER_MARKDOWN_PATH) {
             return RECOVERY_LIMIT;
         }
         memcpy(root + n, parts[i], (length + 1) * sizeof(wchar_t));
@@ -74,8 +75,8 @@ static RecoveryResult identity(const wchar_t *path, const wchar_t *key,
     if (!*name || !**name) {
         return RECOVERY_INVALID;
     }
-    *units = wcsnlen(*name, NOTE_PATH);
-    if (*units == NOTE_PATH) {
+    *units = wcsnlen(*name, AETHER_MARKDOWN_PATH);
+    if (*units == AETHER_MARKDOWN_PATH) {
         return RECOVERY_LIMIT;
     }
     if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, *name, (int)*units,
@@ -101,7 +102,7 @@ static void leaf_name(wchar_t *leaf, bool untitled, const wchar_t *name, size_t 
     for (size_t i = 0; i < units * sizeof(wchar_t); ++i) {
         hash = (hash ^ bytes[i]) * UINT64_C(1099511628211);
     }
-    swprintf_s(leaf, NOTE_PATH, L"%lc-%016llx.rec", untitled ? L'u' : L'p',
+    swprintf_s(leaf, AETHER_MARKDOWN_PATH, L"%lc-%016llx.rec", untitled ? L'u' : L'p',
                (unsigned long long)hash);
 }
 
@@ -112,13 +113,13 @@ static RecoveryResult resolve(const wchar_t *path, const wchar_t *key, bool crea
     if (result != RECOVERY_DONE) {
         return result;
     }
-    wchar_t root[NOTE_PATH], leaf[NOTE_PATH];
+    wchar_t root[AETHER_MARKDOWN_PATH], leaf[AETHER_MARKDOWN_PATH];
     result = directory(root, create);
     if (result != RECOVERY_DONE) {
         return result;
     }
     leaf_name(leaf, !*path, *name, *units);
-    return _snwprintf_s(file, NOTE_PATH, _TRUNCATE, L"%ls\\%ls", root, leaf) < 0
+    return _snwprintf_s(file, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\%ls", root, leaf) < 0
         ? RECOVERY_LIMIT : RECOVERY_DONE;
 }
 
@@ -127,7 +128,7 @@ static bool valid_text(const char *text, size_t bytes, int32_t cursor)
     return cursor >= 0 && !memchr(text, '\r', bytes) && !memchr(text, 0, bytes) &&
            (!bytes || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text,
                                           (int)bytes, NULL, 0) > 0) &&
-           cursor <= note_length(text);
+           cursor <= aether_markdown_document_length(text);
 }
 
 /* Detect accidental corruption, including changes that still form UTF-8. */
@@ -154,8 +155,8 @@ static RecoveryResult decode(const unsigned char *data, DWORD size, RecoveryReco
     memcpy(&units, data + 20, 4);
     memcpy(&bytes, data + 24, 4);
     memcpy(&stored, data + 28, 4);
-    if (kind > 1 || !out->id || out->id == UINT64_MAX || !units || units >= NOTE_PATH ||
-        bytes >= NOTE_BYTES || HEADER + units * sizeof(wchar_t) + bytes != size ||
+    if (kind > 1 || !out->id || out->id == UINT64_MAX || !units || units >= AETHER_MARKDOWN_PATH ||
+        bytes >= AETHER_MARKDOWN_BYTES || HEADER + units * sizeof(wchar_t) + bytes != size ||
         stored != checksum(data, size)) {
         return RECOVERY_INVALID;
     }
@@ -218,8 +219,8 @@ static RecoveryResult read_matching(const wchar_t *file, const wchar_t *path,
 
 static RecoveryResult publish(const wchar_t *file, const unsigned char *data, DWORD size)
 {
-    wchar_t temp[NOTE_PATH];
-    if (_snwprintf_s(temp, NOTE_PATH, _TRUNCATE, L"%ls.%016llx.tmp", file,
+    wchar_t temp[AETHER_MARKDOWN_PATH];
+    if (_snwprintf_s(temp, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls.%016llx.tmp", file,
                      (unsigned long long)last_id) < 0) {
         return RECOVERY_LIMIT;
     }
@@ -245,14 +246,14 @@ RecoveryResult recovery_write(const wchar_t *path, const wchar_t *key,
     if (!text) {
         return RECOVERY_INVALID;
     }
-    size_t length = strnlen(text, NOTE_BYTES);
-    if (length == NOTE_BYTES) {
+    size_t length = strnlen(text, AETHER_MARKDOWN_BYTES);
+    if (length == AETHER_MARKDOWN_BYTES) {
         return RECOVERY_LIMIT;
     }
     if (!valid_text(text, length, cursor)) {
         return RECOVERY_INVALID;
     }
-    wchar_t file[NOTE_PATH];
+    wchar_t file[AETHER_MARKDOWN_PATH];
     const wchar_t *name;
     size_t units;
     RecoveryResult result = resolve(path, key, true, file, &name, &units);
@@ -293,7 +294,7 @@ RecoveryResult recovery_read(const wchar_t *path, const wchar_t *key, RecoveryRe
     if (!out) {
         return RECOVERY_INVALID;
     }
-    wchar_t file[NOTE_PATH];
+    wchar_t file[AETHER_MARKDOWN_PATH];
     const wchar_t *name;
     size_t units;
     RecoveryResult result = resolve(path, key, false, file, &name, &units);
@@ -302,7 +303,7 @@ RecoveryResult recovery_read(const wchar_t *path, const wchar_t *key, RecoveryRe
 
 RecoveryResult recovery_remove(const wchar_t *path, const wchar_t *key)
 {
-    wchar_t file[NOTE_PATH];
+    wchar_t file[AETHER_MARKDOWN_PATH];
     const wchar_t *name;
     size_t units;
     RecoveryResult result = resolve(path, key, false, file, &name, &units);
@@ -321,12 +322,12 @@ RecoveryResult recovery_next(uint64_t after_id, RecoveryRecord *out)
     if (!out) {
         return RECOVERY_INVALID;
     }
-    wchar_t root[NOTE_PATH], file[NOTE_PATH];
+    wchar_t root[AETHER_MARKDOWN_PATH], file[AETHER_MARKDOWN_PATH];
     RecoveryResult result = directory(root, false);
     if (result != RECOVERY_DONE) {
         return result;
     }
-    if (_snwprintf_s(file, NOTE_PATH, _TRUNCATE, L"%ls\\u-*.rec", root) < 0) {
+    if (_snwprintf_s(file, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\u-*.rec", root) < 0) {
         return RECOVERY_LIMIT;
     }
     WIN32_FIND_DATAW entry;
@@ -342,14 +343,15 @@ RecoveryResult recovery_next(uint64_t after_id, RecoveryRecord *out)
             break;
         }
         if ((entry.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
-            _snwprintf_s(file, NOTE_PATH, _TRUNCATE, L"%ls\\%ls", root, entry.cFileName) < 0) {
+            _snwprintf_s(file, AETHER_MARKDOWN_PATH, _TRUNCATE,
+                         L"%ls\\%ls", root, entry.cFileName) < 0) {
             continue;
         }
         RecoveryRecord current = {0};
         if (read_file(file, &current) != RECOVERY_DONE || !current.key[0]) {
             continue;
         }
-        wchar_t leaf[NOTE_PATH];
+        wchar_t leaf[AETHER_MARKDOWN_PATH];
         leaf_name(leaf, true, current.key, wcslen(current.key));
         if (wcscmp(leaf, entry.cFileName)) {
             continue;

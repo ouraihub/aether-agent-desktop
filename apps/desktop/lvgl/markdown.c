@@ -1,16 +1,14 @@
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 
 #include <lvgl/lvgl.h>
 
 #include "markdown.h"
 #include "paper.h"
+#include "table_view.h"
 
-#define VERSE_SOURCE_MAX 16383U
-#define VERSE_TEXT_MAX (VERSE_SOURCE_MAX + 1U)
-#define VERSE_CELL_MAX VERSE_TEXT_MAX
+#define VERSE_SOURCE_MAX (AETHER_MARKDOWN_BYTES - 1U)
 
 static uint32_t source_length(const char *source)
 {
@@ -60,6 +58,21 @@ static void add_gap(lv_obj_t *document, const char *line)
     lv_obj_set_style_bg_opa(gap, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(gap, 0, 0);
 }
+static void add_empty_placeholder(lv_obj_t *document,
+                                  const VerseTheme *theme,
+                                  const VerseFonts *fonts)
+{
+    lv_obj_t *block = make_block(document, 2, 7);
+    lv_obj_t *label = lv_label_create(block);
+    lv_label_set_text(label, "开始书写，或输入 / 插入内容");
+    lv_obj_set_width(label, LV_PCT(100));
+    lv_obj_set_style_text_font(label, fonts->body, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(theme->muted), 0);
+    lv_obj_set_style_pad_left(label, 3, 0);
+    lv_obj_set_clickable(label, false);
+    lv_obj_set_style_text_font(block, fonts->body, 0);
+    paper_line(block, "", 0);
+}
 
 static bool is_rule(const char *line, uint32_t length)
 {
@@ -74,49 +87,6 @@ static bool is_rule(const char *line, uint32_t length)
     return marks >= 3;
 }
 
-static bool table_line(const char *line, uint32_t length)
-{
-    bool pipe = false;
-    for (uint32_t index = 0; index < length; index++) {
-        if (line[index] == '|') {
-            pipe = true;
-            break;
-        }
-    }
-    return pipe;
-}
-
-static bool table_separator(const char *line, uint32_t length)
-{
-    bool dash = false;
-    for (uint32_t index = 0; index < length; index++) {
-        char value = line[index];
-        if (value == '-') {
-            dash = true;
-        } else if (value != '|' && value != ':' && !ascii_space(value)) {
-            return false;
-        }
-    }
-    return dash;
-}
-
-static uint32_t table_columns(const char *line, uint32_t length)
-{
-    uint32_t columns = 1;
-    for (uint32_t index = 0; index < length; index++) {
-        if (line[index] == '|') {
-            columns++;
-        }
-    }
-    if (length != 0 && line[0] == '|') {
-        columns--;
-    }
-    if (length != 0 && line[length - 1] == '|' && columns > 0) {
-        columns--;
-    }
-    return columns == 0 ? 1 : columns;
-}
-
 static const char *next_line(const char *line, const char *end,
                              uint32_t *length)
 {
@@ -128,120 +98,6 @@ static const char *next_line(const char *line, const char *end,
     }
     *length = size;
     return next != NULL ? next + 1 : end;
-}
-
-static void copy_table_cell(const char *line, uint32_t length, uint32_t wanted,
-                            char *cell, uint32_t cell_size)
-{
-    uint32_t current = 0;
-    uint32_t begin = 0;
-    uint32_t end = length;
-    if (begin < end && line[begin] == '|') {
-        begin++;
-    }
-    if (end > begin && line[end - 1] == '|') {
-        end--;
-    }
-    uint32_t cell_index = 0;
-    uint32_t index = begin;
-    while (true) {
-        uint32_t part_end = index;
-        while (part_end < end && line[part_end] != '|') {
-            part_end++;
-        }
-        if (cell_index == wanted) {
-            while (index < part_end && ascii_space(line[index])) {
-                index++;
-            }
-            while (part_end > index && ascii_space(line[part_end - 1])) {
-                part_end--;
-            }
-            current = part_end - index;
-            if (current >= cell_size) {
-                current = cell_size - 1;
-            }
-            memcpy(cell, line + index, current);
-            cell[current] = '\0';
-            return;
-        }
-        cell_index++;
-        if (part_end == end) {
-            break;
-        }
-        index = part_end + 1;
-    }
-    cell[0] = '\0';
-}
-
-static void add_table(lv_obj_t *document, const char *first,
-                      const char *after, const VerseTheme *theme,
-                      const VerseFonts *fonts)
-{
-    uint32_t rows = 0;
-    uint32_t columns = 1;
-    const char *line = first;
-    while (line < after) {
-        uint32_t length;
-        const char *next = next_line(line, after, &length);
-        if (!table_separator(line, length)) {
-            rows++;
-            uint32_t count = table_columns(line, length);
-            if (count > columns) {
-                columns = count;
-            }
-        }
-        line = next;
-    }
-    if (rows == 0 || columns > 32 || rows > 2048 / columns) {
-        lv_obj_t *notice = lv_label_create(document);
-        lv_obj_set_style_text_font(notice, fonts->body, 0);
-        lv_label_set_text(notice, "表格过大，请切换到源码查看");
-        return;
-    }
-    lv_obj_t *table = lv_table_create(document);
-    lv_obj_set_width(table, LV_SIZE_CONTENT);
-    lv_obj_set_style_max_width(table, LV_PCT(100), 0);
-    lv_obj_set_style_pad_all(table, 0, 0);
-    lv_obj_set_style_radius(table, 7, 0);
-    lv_obj_set_style_border_width(table, 1, 0);
-    lv_obj_set_style_border_color(table, lv_color_hex(theme->strong), 0);
-    lv_obj_set_height(table, LV_SIZE_CONTENT);
-    lv_table_set_row_count(table, rows);
-    lv_table_set_column_count(table, columns);
-    lv_obj_set_style_bg_color(table, lv_color_hex(theme->paper), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(table, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(table, lv_color_hex(theme->paper), LV_PART_ITEMS);
-    lv_obj_set_style_bg_opa(table, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_clickable(table, false);
-    lv_obj_set_style_border_side(table, LV_BORDER_SIDE_FULL, LV_PART_ITEMS);
-    lv_obj_set_style_border_width(table, 1, LV_PART_ITEMS);
-    lv_obj_set_style_border_color(table, lv_color_hex(theme->strong), LV_PART_ITEMS);
-    lv_obj_set_style_pad_left(table, 12, LV_PART_ITEMS);
-    lv_obj_set_style_pad_right(table, 12, LV_PART_ITEMS);
-    lv_obj_set_style_pad_top(table, 11, LV_PART_ITEMS);
-    lv_obj_set_style_pad_bottom(table, 11, LV_PART_ITEMS);
-    lv_obj_set_style_text_font(table, fonts->body, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(table, lv_color_hex(theme->ink), LV_PART_ITEMS);
-    int32_t column_width = 87;
-    for (uint32_t column = 0; column < columns; column++) {
-        lv_table_set_column_width(table, column, column_width);
-    }
-
-    uint32_t row = 0;
-    line = first;
-    while (line < after && row < rows) {
-        uint32_t length;
-        const char *next = next_line(line, after, &length);
-        if (!table_separator(line, length)) {
-            for (uint32_t column = 0; column < columns; column++) {
-                char cell[VERSE_CELL_MAX];
-                copy_table_cell(line, length, column, cell, sizeof(cell));
-                lv_table_set_cell_value(table, row, column, cell);
-            }
-            row++;
-        }
-        line = next;
-    }
 }
 
 static void add_code_block(lv_obj_t *document, const char *first,
@@ -273,6 +129,75 @@ static void add_code_block(lv_obj_t *document, const char *first,
         lv_obj_set_style_pad_column(row, 8, 0);
         verse_code_line(row, line, length, number, theme, fonts);
         number++;
+        line = next;
+    }
+}
+
+static void add_mermaid_block(lv_obj_t *document, const char *first,
+                              const char *after, const VerseTheme *theme,
+                              const VerseFonts *fonts)
+{
+    lv_obj_t *block = make_block(document, 10, 10);
+    lv_obj_set_style_bg_color(block, lv_color_hex(theme->soft), 0);
+    lv_obj_set_style_bg_opa(block, LV_OPA_20, 0);
+    lv_obj_set_style_border_width(block, 1, 0);
+    lv_obj_set_style_border_color(block, lv_color_hex(theme->accent), 0);
+    lv_obj_set_style_radius(block, 10, 0);
+    lv_obj_set_style_pad_left(block, 12, 0);
+    lv_obj_set_style_pad_right(block, 12, 0);
+    lv_obj_t *title = lv_label_create(block);
+    lv_label_set_text(title, "Mermaid 图表");
+    lv_obj_set_style_text_font(title, fonts->bold, 0);
+    lv_obj_set_style_text_color(title, lv_color_hex(theme->accent), 0);
+    for (const char *line = first; line < after;) {
+        uint32_t length;
+        const char *next = next_line(line, after, &length);
+        if (length) {
+            lv_obj_t *text = lv_label_create(block);
+            lv_label_set_text_fmt(text, "%.*s", (int)length, line);
+            lv_obj_set_width(text, LV_PCT(100));
+            lv_obj_set_style_text_font(text, fonts->code, 0);
+            lv_obj_set_style_text_color(text, lv_color_hex(theme->ink), 0);
+        }
+        line = next;
+    }
+}
+
+static void add_footnote_block(lv_obj_t *document, const char *line,
+                               uint32_t length, const VerseTheme *theme,
+                               const VerseFonts *fonts)
+{
+    lv_obj_t *block = make_block(document, 5, 5);
+    lv_obj_set_style_bg_color(block, lv_color_hex(theme->soft), 0);
+    lv_obj_set_style_bg_opa(block, LV_OPA_10, 0);
+    lv_obj_set_style_border_side(block, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(block, 1, 0);
+    lv_obj_set_style_border_color(block, lv_color_hex(theme->line), 0);
+    lv_obj_t *text = lv_label_create(block);
+    lv_label_set_text_fmt(text, "%.*s", (int)length, line);
+    lv_obj_set_width(text, LV_PCT(100));
+    lv_obj_set_style_text_font(text, fonts->caption, 0);
+    lv_obj_set_style_text_color(text, lv_color_hex(theme->muted), 0);
+}
+
+static void add_callout_block(lv_obj_t *document, const char *first,
+                              const char *after, const VerseTheme *theme,
+                              const VerseFonts *fonts)
+{
+    lv_obj_t *block = make_block(document, 8, 8);
+    lv_obj_set_style_bg_color(block, lv_color_hex(theme->accent_soft), 0);
+    lv_obj_set_style_bg_opa(block, LV_OPA_30, 0);
+    lv_obj_set_style_border_side(block, LV_BORDER_SIDE_LEFT, 0);
+    lv_obj_set_style_border_width(block, 4, 0);
+    lv_obj_set_style_border_color(block, lv_color_hex(theme->accent), 0);
+    lv_obj_set_style_pad_left(block, 12, 0);
+    for (const char *line = first; line < after;) {
+        uint32_t length;
+        const char *next = next_line(line, after, &length);
+        if (length >= 2 && line[0] == '>' && line[1] == ' ') {
+            verse_inline(block, line + 2, length - 2, fonts->body,
+                         fonts->bold, theme->ink, theme, fonts->code);
+        }
         line = next;
     }
 }
@@ -376,23 +301,38 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
             line = next;
             continue;
         }
-        if (length >= 3 && memcmp(line, "```", 3) == 0) {
-            const char *code_first = next;
-            const char *code_line = code_first;
-            const char *code_after = end;
-            next = end;
-            while (code_line < end) {
-                uint32_t code_length;
-                const char *code_next = next_line(code_line, end, &code_length);
-                if (code_length >= 3 && memcmp(code_line, "```", 3) == 0) {
-                    code_after = code_line;
-                    next = code_next;
+        AetherMarkdownFence fence;
+        if (aether_markdown_fenced_block(line, end, &fence)) {
+            if (fence.mermaid) {
+                add_mermaid_block(document, fence.body, fence.close,
+                                  theme, fonts);
+            } else {
+                add_code_block(document, fence.body, fence.close,
+                               theme, fonts);
+            }
+            line = fence.after;
+            continue;
+        }
+        if (aether_markdown_block_kind(line, length) ==
+            AETHER_MARKDOWN_BLOCK_FOOTNOTE) {
+            add_footnote_block(document, line, length, theme, fonts);
+            line = next;
+            continue;
+        }
+        if (aether_markdown_block_kind(line, length) ==
+            AETHER_MARKDOWN_BLOCK_CALLOUT) {
+            const char *block_after = next;
+            while (block_after < end) {
+                uint32_t block_length;
+                const char *block_next = next_line(block_after, end, &block_length);
+                if (aether_markdown_block_kind(block_after, block_length) !=
+                    AETHER_MARKDOWN_BLOCK_CALLOUT) {
                     break;
                 }
-                code_line = code_next;
+                block_after = block_next;
             }
-            add_code_block(document, code_first, code_after, theme, fonts);
-            line = next;
+            add_callout_block(document, line, block_after, theme, fonts);
+            line = block_after;
             continue;
         }
         if (line[0] == '>' && length >= 2 && ascii_space(line[1])) {
@@ -432,23 +372,10 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
             line = list_line;
             continue;
         }
-        uint32_t sep_length = 0;
-        if (table_line(line, length) && next < end) {
-            next_line(next, end, &sep_length);
-        }
-        if (sep_length && table_separator(next, sep_length) &&
-            table_columns(next, sep_length) == table_columns(line, length)) {
-            const char *table_after = next;
-            while (table_after < end) {
-                uint32_t table_length;
-                const char *table_next = next_line(table_after, end, &table_length);
-                if (!table_line(table_after, table_length)) {
-                    break;
-                }
-                table_after = table_next;
-            }
-            add_table(document, line, table_after, theme, fonts);
-            line = table_after;
+        AetherMarkdownTableBlock table;
+        if (aether_markdown_table_block(line, end, &table)) {
+            verse_table_view_add(document, source, line, &table, theme, fonts);
+            line = table.after;
             continue;
         }
         if (is_rule(line, length)) {
@@ -485,7 +412,9 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
                      theme->ink, theme, fonts->code);
         line = next;
     }
-    if (!source_size || end[-1] == '\n') {
+    if (!source_size) {
+        add_empty_placeholder(document, theme, fonts);
+    } else if (end[-1] == '\n') {
         add_gap(document, end);
     }
 }

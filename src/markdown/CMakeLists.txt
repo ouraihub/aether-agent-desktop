@@ -1,0 +1,54 @@
+add_library(aether_markdown_document STATIC
+    document.c table.c table_insert.c table_syntax.c)
+
+if(BUILD_TESTING)
+    add_executable(aether_markdown_document_test
+        ${PROJECT_SOURCE_DIR}/tests/markdown/document_test.c)
+    target_link_libraries(aether_markdown_document_test PRIVATE
+        aether_markdown_document)
+    target_compile_features(aether_markdown_document_test PRIVATE c_std_17)
+    add_test(NAME aether_markdown_document_test
+        COMMAND aether_markdown_document_test)
+    if(MSVC)
+        target_compile_options(aether_markdown_document_test PRIVATE /W4 /WX /utf-8)
+        set_target_properties(aether_markdown_document_test PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    else()
+        target_compile_options(aether_markdown_document_test PRIVATE
+            -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+            -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wundef -Werror)
+    endif()
+endif()
+
+target_include_directories(aether_markdown_document
+    PUBLIC
+        ${PROJECT_SOURCE_DIR}/include
+)
+target_compile_features(aether_markdown_document PUBLIC c_std_17)
+
+if(MSVC)
+    target_compile_options(aether_markdown_document PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(aether_markdown_document PRIVATE
+        -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+        -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wundef -Werror)
+endif()
+
+if(WIN32)
+    add_library(aether_markdown_storage STATIC storage_win32.c)
+    target_include_directories(aether_markdown_storage
+        PUBLIC
+            ${PROJECT_SOURCE_DIR}/include
+    )
+    target_link_libraries(aether_markdown_storage
+        PUBLIC aether_markdown_document
+        PRIVATE shell32 ole32)
+    target_compile_features(aether_markdown_storage PUBLIC c_std_17)
+    if(MSVC)
+        target_compile_options(aether_markdown_storage PRIVATE /W4 /WX /utf-8)
+    else()
+        target_compile_options(aether_markdown_storage PRIVATE
+            -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+            -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wundef -Werror)
+    endif()
+endif()

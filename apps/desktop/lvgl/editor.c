@@ -2,16 +2,16 @@
 #include <string.h>
 #include <stdio.h>
 #include <wchar.h>
-
 /* Half-open character ranges throughout the UI, including LF and blank lines. */
-typedef struct SourceRange {
-    int32_t first, last;
-} SourceRange;
+typedef struct SourceRange { int32_t first, last; } SourceRange;
 
 static int32_t caret(VerseApp *app)
 {
     return (int32_t)lv_textarea_get_cursor_pos(app->editor);
 }
+
+static int32_t document_length(VerseApp *app) {
+    return aether_markdown_document_length(aether_markdown_document_text(app->tab->note)); }
 
 static SourceRange selection(VerseApp *app)
 {
@@ -19,7 +19,7 @@ static SourceRange selection(VerseApp *app)
     uint32_t a = lv_label_get_text_selection_start(label);
     uint32_t b = lv_label_get_text_selection_end(label);
     if (a == b || a == LV_LABEL_TEXT_SELECTION_OFF || b == LV_LABEL_TEXT_SELECTION_OFF ||
-        LV_MAX(a, b) > (uint32_t)note_length(note_text(&app->tab->note))) {
+        LV_MAX(a, b) > (uint32_t)document_length(app)) {
         int32_t cursor = caret(app);
         return (SourceRange){cursor, cursor};
     }
@@ -53,12 +53,12 @@ static void select_to(VerseApp *app, int32_t anchor, bool tools)
 
 static void restore_editor(VerseApp *app, int32_t scroll)
 {
-    Note *note = &app->tab->note;
-    const char *text = note_text(note);
-    int32_t length = note_length(text);
+    AetherMarkdownDocument *note = app->tab->note;
+    const char *text = aether_markdown_document_text(note);
+    int32_t length = aether_markdown_document_length(text);
     int32_t cursor = LV_CLAMP(0, note->history[note->index].cursor, length);
     app->restore = true;
-    lv_textarea_set_text(app->editor, text);
+    lv_textarea_set_text(app->editor, text ? text : "");
     /* set_text schedules a scroll to EOF. Cancel it before revealing the real caret. */
     lv_obj_scroll_to(app->editor, 0, scroll, LV_ANIM_OFF);
     lv_textarea_set_cursor_pos(app->editor, cursor);
@@ -69,11 +69,11 @@ static void restore_editor(VerseApp *app, int32_t scroll)
 
 static bool replace(VerseApp *app, SourceRange range, const char *value)
 {
-    Note *note = &app->tab->note;
-    Revision *before = &note->history[note->index];
+    AetherMarkdownDocument *note = app->tab->note;
+    AetherMarkdownRevision *before = &note->history[note->index];
     before->cursor = caret(app);
     before->anchor = before->cursor == range.first ? range.last : range.first;
-    if (!note_replace(note, range.first, range.last, value)) {
+    if (!aether_markdown_document_replace(note, range.first, range.last, value)) {
         lv_label_set_text(app->status, "无法修改，请检查 16 KiB 限制");
         return false;
     }
@@ -93,7 +93,7 @@ static void commit_text(VerseApp *app, SourceRange range, const char *utf8)
         replace(app, range, utf8);
         return;
     }
-    char normalized[NOTE_BYTES];
+    char normalized[AETHER_MARKDOWN_BYTES];
     size_t n = 0;
     for (; *utf8; ++utf8) {
         if (*utf8 == '\r' && utf8[1] == '\n') {
@@ -125,7 +125,7 @@ static void key_input(lv_event_t *event)
         SourceRange range = selection(app);
         /* Native forward delete advances the caret before reporting INSERT. */
         if (range.first == range.last && key == LV_KEY_DEL &&
-            range.last < note_length(note_text(&app->tab->note))) {
+            range.last < document_length(app)) {
             ++range.last;
         }
         if (range.first != range.last) {
@@ -153,7 +153,7 @@ static void key_input(lv_event_t *event)
             case LV_KEY_DOWN: lv_textarea_cursor_down(area); break;
             case LV_KEY_HOME: lv_textarea_set_cursor_pos(area, 0); break;
             default:
-                lv_textarea_set_cursor_pos(area, note_length(note_text(&app->tab->note)));
+                lv_textarea_set_cursor_pos(area, document_length(app));
                 break;
         }
     }
@@ -203,7 +203,7 @@ static void input(lv_event_t *event)
     if (app->restore) {
         return;
     }
-    Note *note = &app->tab->note;
+    AetherMarkdownDocument *note = app->tab->note;
     int32_t cursor = caret(app);
     if (lv_event_get_code(event) == LV_EVENT_INSERT) {
         const char *insert = lv_event_get_param(event);
@@ -221,7 +221,8 @@ static void input(lv_event_t *event)
                 commit_text(app, range, insert);
             }
             lv_textarea_set_insert_replace(app->editor, "");
-        } else if (!deletion && strlen(insert) >= NOTE_BYTES - strlen(note_text(note))) {
+        } else if (!deletion && strlen(insert) >=
+                   AETHER_MARKDOWN_BYTES - strlen(aether_markdown_document_text(note))) {
             lv_textarea_set_insert_replace(app->editor, "");
             lv_label_set_text(app->status, "修改超出 16 KiB 限制");
         } else {
@@ -233,7 +234,7 @@ static void input(lv_event_t *event)
     }
     const char *value = lv_textarea_get_text(app->editor);
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, NULL, 0) ||
-        !note_edit(note, value, cursor)) {
+        !aether_markdown_document_edit(note, value, cursor)) {
         restore_editor(app, lv_obj_get_scroll_y(app->editor));
         lv_label_set_text(app->status, "无法应用输入");
         return;
@@ -241,7 +242,6 @@ static void input(lv_event_t *event)
     select_to(app, cursor, false);
     app->preview = true;
 }
-
 bool copy_text(HWND window, const char *text, int size)
 {
     if (size <= 0) {
@@ -266,7 +266,8 @@ bool copy_text(HWND window, const char *text, int size)
         }
         return false;
     }
-    bool ok = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, size, out, length) == length;
+    bool ok = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, size,
+                                  out, length) == length;
     if (ok) {
         /* CF_UNICODETEXT uses CRLF; the note always uses LF. */
         out[count] = 0;
@@ -300,14 +301,15 @@ bool paste_text(HWND window, char *value)
     int n = 0;
     if (src) {
         size_t limit = GlobalSize(data) / sizeof(wchar_t);
-        /* Normalize before enforcing NOTE_BYTES: CRLF may exceed it on the clipboard. */
-        wchar_t normalized[NOTE_BYTES];
+        /* Normalize before enforcing AETHER_MARKDOWN_BYTES: CRLF may exceed it
+         * on the clipboard. */
+        wchar_t normalized[AETHER_MARKDOWN_BYTES];
         size_t used = 0;
-        for (size_t i = 0; i < limit && used < NOTE_BYTES; ++i) {
+        for (size_t i = 0; i < limit && used < AETHER_MARKDOWN_BYTES; ++i) {
             if (!src[i]) {
                 normalized[used] = 0;
                 n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, normalized, -1,
-                                        value, NOTE_BYTES, NULL, NULL);
+                                        value, AETHER_MARKDOWN_BYTES, NULL, NULL);
                 break;
             }
             if (src[i] == L'\r' && i + 1 < limit && src[i + 1] == L'\n') {
@@ -321,14 +323,76 @@ bool paste_text(HWND window, char *value)
     return n > 1;
 }
 
+static int32_t scalar_prefix(const char *text, size_t bytes)
+{
+    int32_t count = 0;
+    for (size_t i = 0; i < bytes; ++i)
+        count += (text[i] & 0xc0) != 0x80;
+    return count;
+}
+
+static bool move_line(VerseApp *app, bool down)
+{
+    const char *text = aether_markdown_document_text(app->tab->note);
+    int32_t cursor = caret(app);
+    size_t byte_cursor = aether_markdown_document_offset(text, cursor);
+    size_t start = byte_cursor;
+    size_t end = byte_cursor;
+    while (start && text[start - 1] != '\n') --start;
+    while (text[end] && text[end] != '\n') ++end;
+    if (text[end] == '\n') ++end;
+    size_t other_start;
+    size_t other_end;
+    if (down) {
+        if (!text[end]) return false;
+        other_start = end;
+        other_end = end;
+        while (text[other_end] && text[other_end] != '\n') ++other_end;
+        if (text[other_end] == '\n') ++other_end;
+    } else {
+        if (!start) return false;
+        other_end = start;
+        other_start = start - 1;
+        while (other_start && text[other_start - 1] != '\n') --other_start;
+    }
+    char value[AETHER_MARKDOWN_BYTES];
+    size_t first = down ? start : other_start;
+    size_t last = down ? other_end : end;
+    size_t current = end - start;
+    size_t other = down ? other_end - end : start - other_start;
+    if (last - first + 1 >= sizeof(value)) return false;
+    memcpy(value, text + first + (down ? current : 0), down ? other : current);
+    memcpy(value + (down ? other : current), text + first +
+           (down ? 0 : current), down ? current : other);
+    value[other + current] = 0;
+    return replace(app, (SourceRange){scalar_prefix(text, first),
+                                      scalar_prefix(text, last)}, value);
+}
+
 void edit_command(VerseApp *app, Command command)
 {
-    Note *note = &app->tab->note;
-    const char *text = note_text(note);
+    AetherMarkdownDocument *note = app->tab->note;
+    const char *text = aether_markdown_document_text(note);
     SourceRange range = selection(app);
-    char value[NOTE_BYTES];
+    char value[AETHER_MARKDOWN_BYTES];
+    if (command == MOVE_UP || command == MOVE_DOWN) {
+        (void)move_line(app, command == MOVE_DOWN);
+        return;
+    }
+    if (command == DELETE_SELECTION) {
+        if (range.first != range.last) {
+            (void)replace(app, range, "");
+        }
+        return;
+    }
+    if (command == LINE_ENDING) {
+        if (verse_application_toggle_crlf(&app->application)) {
+            app->refresh = true;
+        }
+        return;
+    }
     if (command == SELECT_ALL) {
-        lv_textarea_set_cursor_pos(app->editor, note_length(text));
+        lv_textarea_set_cursor_pos(app->editor, aether_markdown_document_length(text));
         select_to(app, 0, true);
         return;
     }
@@ -343,8 +407,8 @@ void edit_command(VerseApp *app, Command command)
     if (range.first == range.last) {
         return;
     }
-    size_t start = note_offset(text, range.first);
-    size_t end = note_offset(text, range.last);
+    size_t start = aether_markdown_document_offset(text, range.first);
+    size_t end = aether_markdown_document_offset(text, range.last);
     if (command == COPY || command == CUT) {
         if (!copy_text(app->window, text + start, (int)(end - start))) {
             lv_label_set_text(app->status, "无法复制选区");
@@ -362,7 +426,7 @@ void edit_command(VerseApp *app, Command command)
                                    (int)(end - start - a - b), text + start + a) :
                           snprintf(value, sizeof(value), "%s%.*s%s",
                                    left, (int)(end - start), text + start, right);
-        if (n < 0 || n >= NOTE_BYTES) {
+        if (n < 0 || n >= AETHER_MARKDOWN_BYTES) {
             lv_label_set_text(app->status, "修改超出 16 KiB 限制");
         } else if (replace(app, range, value)) {
             select_to(app, range.first, true);
@@ -376,13 +440,13 @@ void remember_view(VerseApp *app)
         app->tab->scroll = lv_obj_get_scroll_y(app->paper);
     }
     if (app->tab && !app->editor) {
-        Note *note = &app->tab->note;
-        Revision *rev = &note->history[note->index];
+        AetherMarkdownDocument *note = app->tab->note;
+        AetherMarkdownRevision *rev = &note->history[note->index];
         app->tab->selected_from = (uint32_t)rev->anchor;
         app->tab->selected_to = (uint32_t)rev->cursor;
     }
     if (app->tab && app->editor) {
-        Note *note = &app->tab->note;
+        AetherMarkdownDocument *note = app->tab->note;
         note->history[note->index].cursor = caret(app);
         lv_point_t scroll;
         lv_obj_get_scroll_end(app->editor, &scroll);
@@ -398,11 +462,11 @@ void remember_view(VerseApp *app)
 void update_preview(VerseApp *app)
 {
     app->preview = false;
-    Note *note = &app->tab->note;
+    AetherMarkdownDocument *note = app->tab->note;
     if (app->document) {
         paper_render(app);
     }
-    bool dirty = note_dirty(note);
+    bool dirty = aether_markdown_document_dirty(note);
     lv_label_set_text(app->marker, dirty ? "●" : "×");
     lv_obj_set_style_text_color(app->marker,
         lv_color_hex(dirty ? app->theme.seal : app->theme.muted), 0);
@@ -429,7 +493,7 @@ void show_content(VerseApp *app)
     lv_group_focus_obj(editor);
     uint32_t a = app->tab->selected_from, b = app->tab->selected_to;
     uint32_t cursor = lv_textarea_get_cursor_pos(editor);
-    if (a != b && LV_MAX(a, b) <= (uint32_t)note_length(note_text(&app->tab->note)) &&
+    if (a != b && LV_MAX(a, b) <= (uint32_t)document_length(app) &&
         (cursor == a || cursor == b)) {
         select_to(app, (int32_t)(cursor == a ? b : a), false);
     }

@@ -19,6 +19,7 @@
 | [06-platform-execution.md](06-platform-execution.md) | 执行域、Process/IO/Timer、平台差异、启动关闭与构建目标 | 所有资源使用者 |
 | [07-observability.md](07-observability.md) | Trace/Operation、记录管线、级别/文件/查询/故障 | 诊断API、业务埋点、设置和UI |
 | [08-implementation-validation.md](08-implementation-validation.md) | 任务依赖、决策门槛、故障场景与集成证据 | 实施计划和完成判定 |
+| [09-markdown.md](09-markdown.md) | Aether Markdown document/storage、Verse application、LVGL/NAppGUI 文件适配的所有权和实施顺序 | Markdown 组件实现与 Verse 双前端迁移 |
 
 首次：概要 → 本入口 → 00 → 相关层 → 08。接口变更读取两端；局部样式修改无需阅读全文。现有 [架构](../../ARCHITECTURE.md)、[接口契约](../../INTERFACE_CONTRACTS.md)、[工程规范](../../CODING_STANDARDS.md) 分别维护硬边界与规则。
 

@@ -1,10 +1,10 @@
-# Inkora LVGL 记录应用设计
+# Verse LVGL frontend design
 
 ## 1. 状态与边界
 
-状态：Inkora 复刻技术切片，Windows 实施中；单栏支持正文就地编辑，分栏为源码与预览。表格编辑仍须使用源码。恢复的草稿不绑定原件。
+状态：Verse Markdown frontend implementation；单栏支持正文就地编辑，分栏为源码与预览。表格编辑仍须使用源码。恢复的草稿不绑定原件。
 
-目标是使用仓库内 LVGL 9.6.0、ISO C17 和 Windows driver 实现独立 Markdown 记录应用，视觉与交互基准为仓库内 `dist/inkora.exe`。实施顺序、真实窗口验收和数据边界见 [Inkora-LVGL 复刻与记录框架实施手册](../../Inkora-LVGL复刻与记录框架实施手册.md)。
+目标是使用仓库内 LVGL 9.6.0、ISO C17 和 Windows driver 实现独立 Markdown 记录应用，视觉与交互基准为 Verse 的产品界面契约和已记录的交互验收。实施顺序、真实窗口验收和数据边界见 [Inkora-LVGL 复刻与记录框架实施手册](../../Inkora-LVGL复刻与记录框架实施手册.md)。
 
 Frontend 只负责窗口、绘制、输入和视图投影。文档原文、编辑事务、撤销、Markdown 解析、保存和冲突保护必须由独立文档层及后续 Backend/Infrastructure 契约负责；不得用 LVGL 控件内容充当唯一文档模型。
 
@@ -19,7 +19,7 @@ Frontend 只负责窗口、绘制、输入和视图投影。文档原文、编�
 
 ## 3. 非目标
 
-- 不复制或继续扩展其他产品页面、聊天布局、权限卡片或无关主题预览；当前唯一视觉参考为 Inkora。
+- 不复制或扩展与 Verse Markdown 编辑无关的产品页面、聊天布局或权限卡片。
 - 不修改 `third_party/lvgl`，不引入 WebView、Electron、Chromium、HTML/CSS/JavaScript 运行时。
 - 不把 `lv_textarea` 用作整篇富文本的文档模型；它只能作为活动段落或单元格的输入适配器。
 - 不在 LVGL 页面中直接读取数据库、业务文件、Runtime 或 Backend 私有对象。
@@ -41,17 +41,17 @@ Frontend 只负责窗口、绘制、输入和视图投影。文档原文、编�
 
 ```bat
 call scripts\msvc-env.bat
-cmake -S . -B build\inkora-lvgl -G Ninja ^
+cmake -S . -B build\verse-lvgl -G Ninja ^
   -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug ^
-  -DAETHER_BUILD_INKORA_LVGL=ON
-cmake --build build\inkora-lvgl --target aether_inkora_lvgl -j 6
+  -DAETHER_BUILD_FRAMEWORK=ON -DAETHER_BUILD_VERSE=ON -DVERSE_BUILD_LVGL=ON
+cmake --build build\verse-lvgl --target verse_lvgl -j 6
 ```
 
-`AETHER_BUILD_INKORA_LVGL` 默认关闭。`aether_inkora_lvgl` 提供独立文档实验，不代表正式 Backend 接线、完整富文本编辑或工作区恢复。实现继续在 `apps/desktop/lvgl/` 内隔离，保持独立 `wWinMain` 和默认构建边界。
+`VERSE_BUILD_LVGL` 默认关闭。`verse_lvgl` 提供 Verse 的 LVGL frontend，不代表正式 Backend 接线、完整富文本编辑或工作区恢复。实现继续在 `apps/desktop/lvgl/` 内隔离，保持独立 `wWinMain` 和默认构建边界。
 
 ## 6. 首轮验收
 
-1. 复制 `docs/inkora-reference/雨后手记.md` 到 `build` 临时目录，不修改原件。
+1. 使用 Verse 内置 sample 或临时 Markdown 文件，不修改用户原件。
 2. 运行 1240×820 客户区窗口，观察中文字体、标题/正文/代码字号、换行、滚动和关闭。
 3. 用真实 Windows 中文输入法验证预编辑、候选提交、Esc 取消和候选窗位置。
 4. 验证跨段选择、替换、连续退格、撤销/重做和 UTF-8 边界。

@@ -6,6 +6,12 @@ set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY
+        "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING
+        "MSVC runtime used by all Aether targets")
+endif()
+
 include(CTest)
 enable_testing()
 
@@ -40,9 +46,24 @@ else()
     )
 endif()
 
-option(AETHER_BUILD_INKORA_LVGL
-    "Build the independent Inkora Markdown record experiment" OFF)
+option(AETHER_BUILD_FRAMEWORK "Build Aether framework libraries and tests" ON)
+option(AETHER_BUILD_VERSE "Build the independent Verse application" OFF)
+option(VERSE_BUILD_LVGL "Build Verse with its LVGL frontend" OFF)
+option(VERSE_BUILD_NAPPGUI "Build Verse with its NAppGUI frontend" OFF)
 add_subdirectory(third_party)
+if(AETHER_BUILD_FRAMEWORK OR AETHER_BUILD_VERSE)
+    add_subdirectory(src/markdown)
+endif()
+if(AETHER_BUILD_VERSE)
+    add_subdirectory(apps/verse/application)
+    add_subdirectory(apps/desktop/lvgl/recovery)
+    if(VERSE_BUILD_LVGL)
+        add_subdirectory(apps/desktop/lvgl)
+    endif()
+    if(VERSE_BUILD_NAPPGUI)
+        add_subdirectory(apps/desktop/nappgui)
+    endif()
+endif()
 add_subdirectory(src/infrastructure/network)
 add_subdirectory(src/infrastructure/credentials)
 
@@ -475,24 +496,4 @@ add_test(NAME aether_foundation_smoke COMMAND aether_foundation_smoke)
 
 add_subdirectory(tests/foundation)
 
-option(AETHER_BUILD_NAPPGUI_FRONTEND
-    "Build the NAppGUI desktop Frontend target" OFF)
-if(AETHER_BUILD_NAPPGUI_FRONTEND)
-    add_subdirectory(apps/desktop/nappgui)
-endif()
-if(AETHER_BUILD_INKORA_LVGL)
-    add_subdirectory(apps/desktop/lvgl)
-endif()
-find_package(Python3 COMPONENTS Interpreter)
-if(Python3_Interpreter_FOUND)
-    add_custom_target(aether_check_code
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_code.py
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        VERBATIM
-    )
-    add_test(
-        NAME aether_code_quality
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_code.py
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-endif()
+include(cmake/CodeQuality.cmake)

@@ -2,6 +2,43 @@
 
 任务状态唯一来源为 [各阶段任务表](README.md)，本文件记录负责人、过程、证据和阻塞；不维护另一份状态总表。
 
+### 2026-12-19 · UI-01-L · 两级菜单对照
+
+- 运行 `dist/inkora.exe` 对照真实菜单；Verse 左上菜单改为文件、编辑、段落、格式、视图、主题、帮助七组，悬停或点击展开子菜单。修复顶栏分栏入口被主题按钮覆盖；菜单随窗口 DPI 和可用空间调整。新增段落菜单操作复用文档撤销，不改变公开接口、持久化格式或 target 依赖。
+- Windows 120 DPI 实窗验证 1240×820 与 680×530；验证分类切换、新建、离开菜单、分栏、主题菜单及段落改为标题后撤销。`ctest --test-dir build/package-lvgl -R verse_ --output-on-failure` 通过 2/2；打包 ZIP 完整性通过，包内 EXE 与独立文件一致。运行中的旧 `dist/verse.exe` 未关闭，更新产物位于 `dist/menu-preview/`。
+- `shell.c` 477 行（窗口壳与控件装配），`menu.c` 305 行（菜单绘制与指针事件）；`shell.h` 109、`paragraph.c` 62、`verse.c` 295、`CMakeLists.txt` 55 行，受影响文件源码检查无错误。未复制原版文件菜单的快速打开、版本历史、导入导出等未实现功能；不代表整个窗口已达到视觉或功能对齐。
+
+### 2026-12-20 · UI-01-L · Windows 实窗自动化方法复核
+
+### 2026-12-20 · UI-01-L · Inkora 双前端与 NAppGUI 源码边界
+
+- 项目负责人明确：LVGL 与 NAppGUI 都实现同一 Inkora 能力，文档、存储、标签和命令行为共享；两套前端分别实现窗口、控件、布局、输入、绘制和平台对话框。不是复制两套业务。
+- 当前基线：Verse 的 LVGL 与 NAppGUI 前端共同使用 `components/inkora/{document,storage}`；文件命令、标签和保存编排继续抽取到 `inkora_application`。NAppGUI Provider 配置 demo 已删除。
+- 发现 NAppGUI 实际源码在 `E:\workspace\desk-dev\nappgui_src`。`apps/desktop/nappgui/CMakeLists.txt` 支持 `NAPPGUI_SOURCE`，构建脚本支持同名环境变量并使用 `NAPPGUI_ROOT` SDK。NAppGUI Provider 配置 demo 已删除，当前只保留 Verse Inkora 前端 target。
+- 双前端约束写入 [框架与应用复用路线](../design/DESKTOP_APP_REUSE_ROADMAP.md)；共享层不得包含 LVGL/NAppGUI 控件或窗口句柄。NAppGUI 先接共享文件菜单和标签，再接纸面/源码/预览；两套前端使用同一临时文件矩阵与无 UI 行为测试。
+
+
+- 对照 Zig Ink 的《Inkora 实窗调试与取证手册》复核了两种方案。PowerShell 方案失败点：Verse 的 `MainWindowHandle` 可能为 0；固定坐标在不同窗口客户区/菜单布局下会点到“编辑”而不是“文件”；按 `FindWindow`/顶层 UIA 找原生文件对话框不稳定；失败路径曾留下多个调试进程。
+- 使用 Scoop WinPython 3.13 和 pywin32/Pillow，按 PID 枚举 `LVGL.Window`，核对前台窗口与 PID，枚举同 PID 的 `#32770` 文件对话框子控件，脚本 `build/verse-menu-check/file_ui_regression.py` 使用 `try/finally` 只清理自身 PID。`pywinauto` 在 WinPython slim 中因缺少 `win32ui` DLL 不能导入；底层 pywin32 已足够完成本项目所需窗口归属、输入、截图和控件消息。
+- 实际通过：打开临时 `recent-fixture.md`、关闭后源文件未改写、打开/清除最近记录、最近菜单空态、`Ctrl+Shift+T` 重开最后关闭标签；截图 `python-opened-fixture.png`、`python-recent-before-clear.png`、`python-recent-empty.png`、`python-reopened-after-clear.png`。PID 16452 退出码 0，未关闭其他版本或 `dist/verse.exe`。
+- 工程结论：Windows 实窗任务统一使用独立 Python + PID 归属校验 + 原生对话框子控件操作；不再使用 PowerShell `MainWindowHandle` 猜测、跨尺寸固定坐标或按进程名清理。通用工具位于 `tools/windows_gui/`，其项目内文档维护工具契约。
+
+### 工程方法记录 · 成熟方案优先检索
+
+- `Aether Process Service` 的 Windows stdout/stderr flood/EOF 回归暴露了当前 `CreatePipe + PeekNamedPipe + 同步轮询` 实现的设计风险：子进程已退出且输出已基本收集时，EOF/close-complete 仍可能无法完成。
+- 已检索 Microsoft `PeekNamedPipe`/`ReadFile` 文档与 libuv 1.52.1 Windows process/pipe 源码。libuv 使用 named pipe、overlapped/IOCP 和明确的异步关闭生命周期，覆盖同类问题。
+- 结论：停止继续堆叠当前 pipe 特判；libuv 是后续独立 Aether Process Service 评估候选，尚未批准引入，也不阻塞当前 Inkora/C 前端复刻。该案例将作为“复杂基础设施先查成熟实现”的工程流程证据。
+
+### 2026-12-20 · UI-01-L · Verse 文件菜单对齐
+
+- 按最大化 Inkora 文件菜单实窗（1920×1020 客户区、120 DPI）核对标签、快捷键、菜单分组与最近子菜单。补齐「清除最近文件」，只清理进程内最近路径，不关闭标签或清空独立的最后关闭路径；调整文件命令文案和快捷键提示。尚未实现命令仍禁用。
+- 修复紧凑窗口飞出菜单滚动：禁用弹性/惯性滚动，鼠标滚轮使用 LVGL bounded scroll；不改变保存、重命名和磁盘冲突规则。
+- 实窗验证最终打包 `dist/verse.exe`：最大化和 700×570 客户区、120 DPI 均可展开完整文件分组；紧凑文件菜单滚轮到达底部分组；最近子菜单显示空态与清除入口。
+- 验证：`cmake -S . -B build\\verse-menu-debug -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_INKORA_LVGL=ON` 与 `cmake --build build\\verse-menu-debug --target aether_inkora_lvgl verse_test verse_palettes -j 6` 成功；`ctest --test-dir build\\verse-menu-debug -R verse_ --output-on-failure` 2/2 通过；`uv run --no-project python tools/check_code.py` 通过，保留已有全仓行宽/300行审查警告。`cmd.exe /d /s /c "call scripts\\package-exe.bat"` 成功，包内 EXE 经 `fc /b` 与 `dist/verse.exe` 一致，ZIP 含 LVGL 许可证。
+- 未验证：UI 自动化未能稳定驱动 Win32 打开文件对话框，因此「最近文件加入、清除后子菜单空态以及清除不影响重开关闭标签」的组合行为未实测。保存全部多标签取消/失败及完整对话框行为也未在本轮实窗回归。不得将菜单截图/文档回归描述为这些场景已通过。
+- 文件规模：`menu.c` 约 430 行、超过 300 行审查阈值，仍负责菜单数据、构建和输入事件，本次未机械切分；`verse.c` 的命令分发约 301 行；均低于 500 行。菜单行宽质量检查仍报告现有 80 列目标警告。
+- 产物：[dist/verse.exe](../../dist/verse.exe)、[dist/aether-lvgl-x64.zip](../../dist/aether-lvgl-x64.zip)。
+
 ### 2026-12-17 · UI-01-L · Inkora 独立记录窗口
 
 - 当前入口：[设计](../design/ui/lvgl-frontend.md)、[构建与使用](../../apps/desktop/lvgl/README.md)、[窗口排错与限制](evidence/inkora-lvgl/KNOWN_ISSUES.md)。`docs/design/ui/` 仅保留记录应用设计，参考样本与主题在 `docs/inkora-reference/`。
@@ -39,6 +76,20 @@
 | 完成审查 | 是否满足所有交付/验收、未验证范围为何不影响本任务或为何仍阻塞 |
 
 验证输出过长时，在实际执行后按需保存到 `docs/tasks/evidence/` 或仓库已有持久CI产物并链接；不预建空证据文件，不只引用会过期的工具输出URI。证据脱敏，不存真实凭据、完整用户正文或敏感路径。
+
+### 2026-12-19 · UI-01-L · 文件菜单对齐与文件操作
+
+- 记录类型：实现/验证。负责人：当前 AI 会话。基线为已接受的 ADR-0009；Verse LVGL 仅为 Windows Inkora 技术切片，不是正式 Frontend。
+- 范围：按用户提供的最大化 Inkora 完整文件菜单截图，整理分组、顺序、快捷键、最近文件子菜单及紧凑窗口滚动；复用现有 `verse_documents`、`verse_storage` 与 Win32 对话框，不改公共 API 或正式 UI 决策。
+- 文件操作：本次运行内最多 8 条最近路径；重新打开最后关闭的已保存文件（从磁盘重读）；顺序保存所有脏/未命名标签，取消或失败即停止，已完成写入不回滚；同目录、目标不存在且源文件仍匹配保存基线时重命名；资源管理器定位、复制路径和文档属性读取当前文档状态。
+- 明确禁用：新建窗口、持久版本历史、编码选择（仅 UTF-8）、导入、导出、打印和独立偏好窗口；菜单标记尚未实现。最近列表和重开路径不跨进程保存。
+- 已执行验证：`cmake -S . -B build\\inkora-lvgl -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_INKORA_LVGL=ON`、`cmake --build build\\inkora-lvgl --target aether_inkora_lvgl verse_test verse_palettes -j 6`、`ctest --test-dir build\\inkora-lvgl -R verse_ --output-on-failure`；MSVC 19.44，构建成功，CTest 2/2 通过。`verse_document_roundtrip` 覆盖存储回读、外部修改冲突、保存另存及重命名的源/目标冲突、越目录拒绝、未保存编辑保留。
+- 实窗证据：最大化 1536×816 客户区截图 `build/verse-file-menu-check.png` 显示完整文件飞出菜单和禁用项；最近子菜单截图 `build/verse-recent-menu-check.png` 显示本次运行尚无最近项时的空状态。紧凑 700×570 截图 `build/verse-compact-menu-check.png` 显示窗口缩小，但打开文件飞出菜单的自动点击转到了“编辑”分类，因此紧凑文件菜单滚动仍未验证。截图由目标窗口 PrintWindow 获取。
+- 未完成验证：保存全部跨标签取消/失败停止及打开、重命名、资源管理器、复制路径等对话框端到端操作未通过窗口自动化观察。macOS/Linux、IME/AT、完整 Backend Client 与正式 Frontend 不在本切片验收内。
+- 行数：`menu.c` 404，`dialogs.c` 308（超过300行职责审查阈值，负责顺序化 Win32 文件请求与回调；此次沿用既有边界），`file_tools.c` 191，`files_win32.c` 214，`notebook.c` 260，`shell.h` 126，`verse.c` 299，`window.c` 495，`shell.c` 477，`verse_test.c` 360；均低于500行。手写C窄行宽检查仍待运行。
+- 质量检查：`uv run --no-project python tools/check_code.py` 退出 0，检查 178 个源码文件；输出包含现有超过 80 列警告，未对全仓历史行宽作无关修改。文件 `dialogs.c` 308 行、`menu.c` 404 行、`shell.c` 477 行、`window.c` 495 行均低于 500 行上限；`dialogs.c` 与 `menu.c` 超过 300 行，职责需继续留意。
+- 发布验证：`cmd.exe /d /s /c "call scripts\\package-exe.bat"` 成功生成 `dist/verse.exe` 与 `dist/aether-lvgl-x64.zip`；`tar -tf` 列出 EXE 和六份许可证；提取 ZIP 内 EXE 后 `fc /b` 与独立 EXE 无差异。启动 `dist/verse.exe` 后标题为 Verse、窗口有响应并正常关闭。
+- 交接：紧凑文件飞出菜单滚动、保存全部失败路径和文件对话框端到端自动化未完成；本轮菜单截图与存储回归不覆盖这些场景。
 
 ## 执行记录
 
@@ -743,6 +794,23 @@
 - 手写代码物理行数：根CMake493；third_party CMake29/curl wrapper98；network module CMake26、network.c485、network.h57；测试CMake28、network_test.c267、concurrency74、fixture246/header48、command50、PowerShell166。根CMake仅target装配，network.c仅HTTP传输资源与worker生命周期，超过300已审查；均≤500，C无>100列，未新增行宽例外。上游原样curl源码不按手写规模统计。
 - 未完成/未验证：ENG-07父任务仍进行中；完整HTTP、POST/SSE、认证头、Runtime/Backend授权接线及Linux/macOS验证未完成。ENG-07-NW仅完成已定义Windows GET切片，不能写成全项目网络完成。
 
+### 2026-12-19 · INKORA-DUAL · 共享组件与双前端首切片
+
+- 将 `apps/desktop/lvgl/notebook.c/.h`、Win32 文件存储和恢复实现迁移到
+  `components/inkora/{document,storage}`，建立 `inkora_document` 与
+  `inkora_storage` target；LVGL 直接链接共享 target，不再保留旧实现副本。
+- 新增 `apps/desktop/nappgui/inkora.c` 和 `aether_inkora_nappgui` target。
+  NAppGUI 入口消费同一 `Note` 文档对象，提供文本编辑、撤销/重做和状态投影；
+  未复制 `VerseApp`、菜单或 LVGL 私有头。原 Provider Demo 仍保持独立。
+- NAppGUI 源码路径支持 `NAPPGUI_SOURCE`，本机源码为 `E:\workspace\desk-dev\nappgui_src`。
+  为 Windows 构建生成 Debug/Release SDK；上游源码使用 UTF-8，配置时分别传入
+  `CMAKE_C_FLAGS_<CONFIG>=/utf-8` 和 `CMAKE_CXX_FLAGS_<CONFIG>=/utf-8`。
+- 验证：双前端 Debug 配置和构建成功；`verse_document_roundtrip`、
+  `verse_palette_matrix` 2/2 通过；两个 EXE 分别启动约 1.2 秒并由脚本按 PID
+  关闭。`uv run --no-project python tools/check_code.py` 退出0，保留既有职责/行宽警告。
+- 未完成：NAppGUI Inkora 尚未接文件菜单、Win32 文件对话框、标签、纸面/源码/预览、
+  保存/冲突和恢复；LVGL 的最大化/紧凑菜单实窗证据仍只适用于 LVGL。
+
 ### 2026-11-09 · ENG-07-NW · 交付同步
 
 - 补齐network.h所有权/阻塞/并发说明后重编译网络target成功，专项3/3和质量检查151文件通过；实际loopback烟测资源100→100。根任务ENG-07保持进行中，Windows GET切片ENG-07-NW改为已完成。
@@ -763,8 +831,40 @@
 - 之前实际全量Windows回归仍为46/46通过；本次空白修复后重新构建目标成功。预览窗口需由调用者手动关闭，单次命令超时不表示渲染成功；截图中未提供修复后画面，中文IME/DPI/UIA/资源关闭仍未验证。
 
 
+### 2026-12-19 · UI-01-L · LVGL 文件菜单完整对齐
+
+- 对照 `dist/inkora.exe` 文件菜单，补齐 LVGL 文件菜单条目、分组、快捷键和滚动结构：新建窗口、版本历史、编码重开、导入、导出、打印、偏好设置等不再共用无语义的占位命令；导出增加 Markdown/HTML/纯文本二级菜单。
+- 真实接入：新窗口启动当前 Verse EXE；版本历史展示共享 Verse application 的内存修订；Markdown 导出通过 LVGL Win32 文件选择器、Verse application 保存快照和 Aether Markdown storage 写入；打印调用当前文件的 Windows `print` 动词；打开文件夹使用 Win32 目录选择器并填充文件树；最近文件继续由现有 session 状态渲染。
+- HTML/纯文本导出、持久版本历史、编码转换重开、导入和偏好设置没有对应的解析/存储/配置合同，菜单明确禁用或保留现有主题偏好入口，未伪报成功。NAppGUI 不共享 LVGL 控件，仅可复用 Verse application 公共接口。
+- 验证：`cmake --build build/package-verse-lvgl --target verse_application_test verse_lvgl -j 6` 通过；`verse_application_test.exe` 通过；LVGL fixed-size menu baseline `build/gui-evidence-lvgl-menu-export/` 通过。此前 LVGL 打开/编辑/撤销/重做/保存场景保持通过。一次 GUI workflow 失败为前台焦点恢复竞态，不是产品逻辑失败。
+
+### 2026-12-19 · UI-01-L · LVGL application 迁移与欢迎页对照
+
+- 新增 `apps/verse/application/` 与 `verse_application` target。它拥有 Verse 文档对象、打开结果、编辑、撤销/重做和保存快照；LVGL Tab 只借用 application 文档指针，文档最终由 application 清理。NAppGUI 继续保留为暂停中的独立前端，未作为本轮 UI 验收目标。
+- 真实验证：`verse_application_test.exe` 直接运行通过；在 MSVC 环境下构建 `build/package-verse-lvgl` 的 `verse_lvgl` 成功；通用 Python GUI 场景 `open_edit_undo_save.py` 在迁移后的 LVGL 上退出码 0，实际打开临时 Markdown、编辑、撤销、重做、保存并核对磁盘字节。
+- LVGL 固定客户区实窗截图：`build/gui-evidence-lvgl-welcome-final/baseline-20261219-183345/`，`1240×820`，120 DPI；欢迎页已改为大纸面、居中品牌区和操作列表，删除右侧竖排标语。编辑流程截图位于 `build/gui-evidence-lvgl-workflow-final/`，打开/保存客户区为 `1009×696`，120 DPI。
+- 最大化验证受本机可用客户区限制：请求 `1920×1020` 实际只能得到 `1553×881`；后者 baseline 通过。另一次 baseline 因 GUI driver 前台焦点恢复失败退出，属于自动化环境竞态，未改产品代码。
+- 未完成：LVGL 文件夹真实打开后的文件树与最近文件视觉状态尚未按参考图完成；编辑页工具栏/状态栏仍需细调；NAppGUI 与参考 UI 差距很大，已暂停，待 LVGL UI 和功能稳定后重做。Process Service 重构仍是独立待办。
+
 ### 2026-11-14 · UI-01-L · LVGL归档超GitHub单文件限制
 
 - 首次`git push`被GitHub拒绝：third_party/lvgl-v9.6.0.tar.gz 106.30 MiB 超100 MiB硬限制。已撤回本地提交、从工作树移出归档并加入.gitignore，不启用Git LFS以避免新增配额依赖。
 - third_party/README.md改为仅保留SHA256与官方URL，指引通过下载+校验+与本仓lvgl/树逐文件对比实现复现；仍保留原样源码树与项目包装文件。
 - 其余LVGL对标切片实现、设计、任务登记和空白窗口修复不变，重新落入一次提交。
+- 其余LVGL对标切片实现、设计、任务登记和空白窗口修复不变，重新落入一次提交。
+
+### 2026-12-19 · UI-01-L · 查找、表格和结构化 Markdown 块
+
+- 在 `src/markdown/document.c` 与公开头中加入 UTF-8 查找、表格单元格定位/替换以及 Mermaid、脚注定义、提示块分类 API；Verse application 只包装活动文档，LVGL 不直接拥有这些业务规则。
+- LVGL 加入 Ctrl+F 查找栏、下一个/上一个、源码模式结果选择和纸面模式结果定位；表格支持源码模式选择当前单元格并通过共享替换进入撤销历史，插入表格生成标准 Markdown 表头。
+- Markdown 预览加入 Mermaid fenced block、脚注定义和 `> [!TIP]` 等提示块的基础卡片渲染。Mermaid 当前显示代码卡片，未实现图形布局；脚注引用关联、表格行列结构化编辑和提示块完整语义仍未完成，不宣称完整 Markdown 扩展支持。
+- 修复打开文档后编辑器首帧布局：打开文件默认进入 `SOURCE_MODE`，父级 layout 完成后创建 textarea，并显式填充活动文档文本。通过 `scripts\\package-exe.bat --keep-cache` 重新生成 `dist\\verse.exe`。
+- 实际验证：`aether_markdown_document_test.exe`、`verse_application_test.exe`、LVGL target 构建通过；build 目录 LVGL 真实打开/编辑/撤销/重做/保存场景退出0；重新打包后 `dist\\verse.exe` 同一真实场景退出0，after-open 截图显示 `Original`，after-save 截图显示 `Edited`。
+- 实际验证：`aether_markdown_document_test.exe`、`verse_application_test.exe`、LVGL target 构建通过；build 目录 LVGL 真实打开/编辑/撤销/重做/保存场景退出0；重新打包后 `dist\\verse.exe` 同一真实场景退出0，after-open 截图显示 `Original`，after-save 截图显示 `Edited`。
+
+### 2026-12-19 · UI-01-L · LVGL 格式与视图菜单
+
+- 格式菜单按参考图扩展：加粗、斜体、下划线、代码、删除线、高亮、内联公式、下标、上标、注释、超链接、链接移除、图像、图片尺寸标记、清除样式。`format.c` 统一通过 Verse application 文档替换提交，保留撤销历史；Markdown 文本语法分别使用 `<u>...</u>`、`$...$`、`<sub>...</sub>`、`<sup>...</sup>`、`<!-- ... -->`、图片链接和 `{width=50%}`。
+- 视图菜单按参考图补齐可用状态：侧栏、源码模式、分栏预览、专注模式、只读模式、工具栏显示、状态栏显示、全屏、字数统计、下一个/上一个标签页。只读模式实际禁用 editor、paper 输入和格式修改；工具栏/状态栏开关影响窗口布局；字数统计读取共享 Markdown 文档。
+- 大纲、文档列表、文件树独立视图、反向链接、文件夹查找、命令面板、禅模式、代码块折叠、思维导图、演示模式、开发者工具等菜单结构已列出但保持明确禁用，未用空回调伪造成功；图片选择/资源复制和专用图片渲染仍是后续独立能力。
+- 验证：`cmake --build build/package-verse-lvgl --target verse_application_test verse_lvgl -j 6` 通过，`verse_application_test.exe` 通过；LVGL build 真实打开/编辑/撤销/重做/保存场景退出0；`scripts\\package-exe.bat --keep-cache` 成功并覆盖 `dist\\verse.exe`；使用最新 `dist\\verse.exe` 的同一真实场景退出0。

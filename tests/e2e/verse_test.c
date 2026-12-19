@@ -1,4 +1,5 @@
-#include "notebook.h"
+#include "aether/markdown/document.h"
+#include "aether/markdown/storage.h"
 #include "recovery.h"
 
 #include <stdio.h>
@@ -10,92 +11,148 @@
 
 static int history(void)
 {
-    Note note = {0};
-    CHECK(note_start(&note, "甲乙\r\n\r\n中间\r\n丙丁", false));
-    CHECK(!note_dirty(&note));
-    CHECK(note_offset(note_text(&note), 2) == 6);
+    AetherMarkdownDocument note = {0};
+    CHECK(aether_markdown_document_start(&note, "甲乙\r\n\r\n中间\r\n丙丁", false));
+    CHECK(!aether_markdown_document_dirty(&note));
+    CHECK(aether_markdown_document_offset(aether_markdown_document_text(&note), 2) == 6);
     note.history[0].anchor = 8;
     note.history[0].cursor = 1;
-    CHECK(note_replace(&note, 1, 8, "替换"));
-    CHECK(!strcmp(note_text(&note), "甲替换丁"));
+    CHECK(aether_markdown_document_replace(&note, 1, 8, "替换"));
+    CHECK(!strcmp(aether_markdown_document_text(&note), "甲替换丁"));
     CHECK(note.history[note.index].cursor == 3);
-    CHECK(note_dirty(&note));
-    CHECK(note_step(&note, -1));
-    CHECK(!strcmp(note_text(&note), "甲乙\n\n中间\n丙丁"));
+    CHECK(aether_markdown_document_dirty(&note));
+    CHECK(aether_markdown_document_step(&note, -1));
+    CHECK(!strcmp(aether_markdown_document_text(&note), "甲乙\n\n中间\n丙丁"));
     CHECK(note.history[note.index].anchor == 8 && note.history[note.index].cursor == 1);
-    CHECK(!note_replace(&note, -1, 1, ""));
-    CHECK(!note_replace(&note, 8, 7, ""));
-    CHECK(!note_replace(&note, 0, 10, ""));
-    NoteRequest restored = {0};
-    CHECK(note_prepare(&note, &restored));
+    CHECK(!aether_markdown_document_replace(&note, -1, 1, ""));
+    CHECK(!aether_markdown_document_replace(&note, 8, 7, ""));
+    CHECK(!aether_markdown_document_replace(&note, 0, 10, ""));
+    AetherMarkdownStorageRequest restored = {0};
+    CHECK(aether_markdown_document_prepare_save(&note, &restored));
     CHECK(!strcmp(restored.bytes, "甲乙\r\n\r\n中间\r\n丙丁"));
-    CHECK(!note_dirty(&note));
-    CHECK(note_step(&note, 1));
-    CHECK(!strcmp(note_text(&note), "甲替换丁"));
-    CHECK(note_step(&note, -1));
-    CHECK(note_edit(&note, "分支", 2));
-    CHECK(!note_step(&note, 1));
-    for (int i = 0; i < NOTE_HISTORY + 2; ++i) {
-        CHECK(note_edit(&note, i % 2 ? "上海" : "杭州", 2));
+    CHECK(!aether_markdown_document_dirty(&note));
+    CHECK(aether_markdown_document_step(&note, 1));
+    CHECK(!strcmp(aether_markdown_document_text(&note), "甲替换丁"));
+    CHECK(aether_markdown_document_step(&note, -1));
+    CHECK(aether_markdown_document_edit(&note, "分支", 2));
+    CHECK(!aether_markdown_document_step(&note, 1));
+    for (int i = 0; i < AETHER_MARKDOWN_HISTORY + 2; ++i) {
+        CHECK(aether_markdown_document_edit(&note, i % 2 ? "上海" : "杭州", 2));
     }
-    CHECK(note_step(&note, -1));
-    CHECK(!strcmp(note_text(&note), "杭州"));
-    CHECK(note_start(&note, "甲乙\r\n\r\n丙丁", false));
-    CHECK(note_replace(&note, 3, 4, "") && !strcmp(note_text(&note), "甲乙\n丙丁"));
-    CHECK(note_replace(&note, 2, 3, "") && !strcmp(note_text(&note), "甲乙丙丁"));
-    CHECK(note_replace(&note, 1, 2, "") && !strcmp(note_text(&note), "甲丙丁"));
-    CHECK(note_replace(&note, 1, 2, "") && !strcmp(note_text(&note), "甲丁"));
-    CHECK(note_replace(&note, 1, 1, "\U00020000中"));
-    CHECK(note.history[note.index].cursor == 3 && !strcmp(note_text(&note), "甲\U00020000中丁"));
-    note_clear(&note);
+    CHECK(aether_markdown_document_step(&note, -1));
+    CHECK(!strcmp(aether_markdown_document_text(&note), "杭州"));
+    CHECK(aether_markdown_document_start(&note, "甲乙\r\n\r\n丙丁", false));
+    CHECK(aether_markdown_document_replace(&note, 3, 4, "")
+          && !strcmp(aether_markdown_document_text(&note), "甲乙\n丙丁"));
+    CHECK(aether_markdown_document_replace(&note, 2, 3, "")
+          && !strcmp(aether_markdown_document_text(&note), "甲乙丙丁"));
+    CHECK(aether_markdown_document_replace(&note, 1, 2, "")
+          && !strcmp(aether_markdown_document_text(&note), "甲丙丁"));
+    CHECK(aether_markdown_document_replace(&note, 1, 2, "")
+          && !strcmp(aether_markdown_document_text(&note), "甲丁"));
+    CHECK(aether_markdown_document_replace(&note, 1, 1, "\U00020000中"));
+    CHECK(note.history[note.index].cursor == 3
+          && !strcmp(aether_markdown_document_text(&note), "甲\U00020000中丁"));
+    aether_markdown_document_clear(&note);
     return 0;
 }
 
 static int roundtrip(const wchar_t *dir)
 {
-    NoteRequest request = {0};
-    Note first = {0};
-    Note other = {0};
-    CHECK(swprintf_s(request.path, NOTE_PATH, L"%ls\\测试.md", dir) > 0);
-    CHECK(note_start(&first, "\xef\xbb\xbf# 春天\r\n", false));
-    CHECK(note_edit(&first, "# 雨声\n", 5));
-    CHECK(note_prepare(&first, &request));
+    AetherMarkdownStorageRequest request = {0};
+    AetherMarkdownDocument first = {0};
+    AetherMarkdownDocument other = {0};
+    CHECK(swprintf_s(request.path, AETHER_MARKDOWN_PATH, L"%ls\\测试.md", dir) > 0);
+    CHECK(aether_markdown_document_start(&first, "\xef\xbb\xbf# 春天\r\n", false));
+    CHECK(aether_markdown_document_edit(&first, "# 雨声\n", 5));
+    CHECK(aether_markdown_document_prepare_save(&first, &request));
     CHECK(!strcmp(request.bytes, "\xef\xbb\xbf# 雨声\r\n"));
-    note_execute(&request);
-    CHECK(note_finish(&first, &request) == DONE);
-    CHECK(!note_dirty(&first));
-    request.operation = LOAD;
-    note_execute(&request);
-    CHECK(note_finish(&other, &request) == DONE);
-    CHECK(!strcmp(note_text(&other), "# 雨声\n"));
-    CHECK(note_edit(&other, "外部版本", 4));
-    CHECK(note_prepare(&other, &request));
-    note_execute(&request);
-    CHECK(note_finish(&other, &request) == DONE);
-    CHECK(note_edit(&first, "本地版本", 4));
-    CHECK(note_prepare(&first, &request));
-    note_execute(&request);
-    CHECK(note_finish(&first, &request) == CONFLICT);
-    CHECK(note_dirty(&first));
-    CHECK(swprintf_s(request.path, NOTE_PATH, L"%ls\\另存.md", dir) > 0);
-    CHECK(note_prepare(&first, &request));
-    CHECK(note_edit(&first, "下一版本", 4));
-    note_execute(&request);
-    CHECK(note_finish(&first, &request) == DONE);
-    CHECK(note_dirty(&first));
+    aether_markdown_storage_execute(&request);
+    CHECK(aether_markdown_document_finish_storage(&first, &request) == AETHER_MARKDOWN_DONE);
+    CHECK(!aether_markdown_document_dirty(&first));
+    request.operation = AETHER_MARKDOWN_LOAD;
+    aether_markdown_storage_execute(&request);
+    CHECK(aether_markdown_document_finish_storage(&other, &request) == AETHER_MARKDOWN_DONE);
+    CHECK(!strcmp(aether_markdown_document_text(&other), "# 雨声\n"));
+    CHECK(aether_markdown_document_edit(&other, "外部版本", 4));
+    CHECK(aether_markdown_document_prepare_save(&other, &request));
+    aether_markdown_storage_execute(&request);
+    CHECK(aether_markdown_document_finish_storage(&other, &request) == AETHER_MARKDOWN_DONE);
+    CHECK(aether_markdown_document_edit(&first, "本地版本", 4));
+    CHECK(aether_markdown_document_prepare_save(&first, &request));
+    aether_markdown_storage_execute(&request);
+    CHECK(aether_markdown_document_finish_storage(&first, &request) == AETHER_MARKDOWN_CONFLICT);
+    CHECK(aether_markdown_document_dirty(&first));
+    CHECK(swprintf_s(request.path, AETHER_MARKDOWN_PATH, L"%ls\\另存.md", dir) > 0);
+    CHECK(aether_markdown_document_prepare_save(&first, &request));
+    CHECK(aether_markdown_document_edit(&first, "下一版本", 4));
+    aether_markdown_storage_execute(&request);
+    CHECK(aether_markdown_document_finish_storage(&first, &request) == AETHER_MARKDOWN_DONE);
+    CHECK(aether_markdown_document_dirty(&first));
     CHECK(!wcscmp(first.path, request.path));
-    request.operation = LOAD;
-    note_execute(&request);
-    CHECK(request.result == DONE);
+    request.operation = AETHER_MARKDOWN_LOAD;
+    aether_markdown_storage_execute(&request);
+    CHECK(request.result == AETHER_MARKDOWN_DONE);
     CHECK(!strcmp(request.bytes, "\xef\xbb\xbf本地版本"));
     CHECK(DeleteFileW(first.path));
     memcpy(request.path, other.path, sizeof(other.path));
-    note_execute(&request);
-    CHECK(request.result == DONE);
+    aether_markdown_storage_execute(&request);
+    CHECK(request.result == AETHER_MARKDOWN_DONE);
     CHECK(!strcmp(request.bytes, "\xef\xbb\xbf外部版本"));
     CHECK(DeleteFileW(other.path));
-    note_clear(&first);
-    note_clear(&other);
+    aether_markdown_document_clear(&first);
+    aether_markdown_document_clear(&other);
+    return 0;
+}
+
+static int rename_note(const wchar_t *dir)
+{
+    AetherMarkdownDocument note = {0};
+    AetherMarkdownStorageRequest req = {0}, other = {0};
+    CHECK(swprintf_s(req.path, AETHER_MARKDOWN_PATH, L"%ls\\原名.md", dir) > 0);
+    CHECK(swprintf_s(req.destination, AETHER_MARKDOWN_PATH, L"%ls\\改名.md", dir) > 0);
+    CHECK(swprintf_s(other.path, AETHER_MARKDOWN_PATH, L"%ls\\冲突.md", dir) > 0);
+    CHECK(aether_markdown_document_start(&note, "原文", true));
+    CHECK(aether_markdown_document_prepare_save(&note, &req));
+    aether_markdown_storage_execute(&req);
+    CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_DONE);
+    CHECK(aether_markdown_document_edit(&note, "修改未保存", 5));
+    req.operation = AETHER_MARKDOWN_RENAME;
+    memcpy(req.expected, "外部版本", sizeof("外部版本"));
+    aether_markdown_storage_execute(&req);
+    CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_CONFLICT);
+    CHECK(GetFileAttributesW(req.path) != INVALID_FILE_ATTRIBUTES);
+    CHECK(GetFileAttributesW(req.destination) == INVALID_FILE_ATTRIBUTES);
+
+    CHECK(aether_markdown_document_prepare_save(&note, &other));
+    aether_markdown_storage_execute(&other);
+    CHECK(other.result == AETHER_MARKDOWN_DONE);
+    wchar_t dest[AETHER_MARKDOWN_PATH];
+    memcpy(dest, req.destination, sizeof(dest));
+    memcpy(req.destination, other.path, sizeof(req.destination));
+    memcpy(req.expected, "原文", sizeof("原文"));
+    aether_markdown_storage_execute(&req);
+    CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_CONFLICT);
+    other.operation = AETHER_MARKDOWN_LOAD;
+    aether_markdown_storage_execute(&other);
+    CHECK(other.result == AETHER_MARKDOWN_DONE && !strcmp(other.bytes, "修改未保存"));
+    CHECK(DeleteFileW(other.path));
+
+    CHECK(swprintf_s(req.destination, AETHER_MARKDOWN_PATH, L"%ls\\..\\越界.md", dir) > 0);
+    aether_markdown_storage_execute(&req);
+    CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_INVALID_TEXT);
+    memcpy(req.destination, dest, sizeof(req.destination));
+    aether_markdown_storage_execute(&req);
+    CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_DONE);
+    CHECK(GetFileAttributesW(req.path) == INVALID_FILE_ATTRIBUTES);
+    CHECK(!wcscmp(note.path, dest) && aether_markdown_document_dirty(&note));
+    CHECK(!strcmp(aether_markdown_document_text(&note), "修改未保存"));
+    memcpy(req.path, note.path, sizeof(req.path));
+    req.operation = AETHER_MARKDOWN_LOAD;
+    aether_markdown_storage_execute(&req);
+    CHECK(req.result == AETHER_MARKDOWN_DONE && !strcmp(req.bytes, "原文"));
+    CHECK(DeleteFileW(note.path));
+    aether_markdown_document_clear(&note);
     return 0;
 }
 
@@ -103,22 +160,22 @@ static int recovery(const wchar_t *dir)
 {
     /* This test owns its process environment and the newly created directory. */
     CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA", dir));
-    wchar_t aether[NOTE_PATH], inkora[NOTE_PATH], root[NOTE_PATH];
-    CHECK(_snwprintf_s(aether, NOTE_PATH, _TRUNCATE, L"%ls\\Aether", dir) > 0);
-    CHECK(_snwprintf_s(inkora, NOTE_PATH, _TRUNCATE, L"%ls\\Inkora", aether) > 0);
-    CHECK(_snwprintf_s(root, NOTE_PATH, _TRUNCATE, L"%ls\\recovery", inkora) > 0);
+    wchar_t aether[AETHER_MARKDOWN_PATH], verse[AETHER_MARKDOWN_PATH], root[AETHER_MARKDOWN_PATH];
+    CHECK(_snwprintf_s(aether, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\Aether", dir) > 0);
+    CHECK(_snwprintf_s(verse, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\Verse", aether) > 0);
+    CHECK(_snwprintf_s(root, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\recovery", verse) > 0);
     CHECK(CreateDirectoryW(aether, NULL));
     RecoveryRecord record = {0};
     CHECK(recovery_next(0, &record) == RECOVERY_NOT_FOUND);
     CHECK(recovery_read(L"", L"missing", &record) == RECOVERY_NOT_FOUND);
-    CHECK(GetFileAttributesW(inkora) == INVALID_FILE_ATTRIBUTES);
+    CHECK(GetFileAttributesW(verse) == INVALID_FILE_ATTRIBUTES);
 
-    NoteRequest original = {0};
-    CHECK(_snwprintf_s(original.path, NOTE_PATH, _TRUNCATE, L"%ls\\原文.md", dir) > 0);
-    original.operation = SAVE;
+    AetherMarkdownStorageRequest original = {0};
+    CHECK(_snwprintf_s(original.path, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\原文.md", dir) > 0);
+    original.operation = AETHER_MARKDOWN_SAVE;
     memcpy(original.bytes, "disk", sizeof("disk"));
-    note_execute(&original);
-    CHECK(original.result == DONE);
+    aether_markdown_storage_execute(&original);
+    CHECK(original.result == AETHER_MARKDOWN_DONE);
     CHECK(recovery_write(original.path, NULL, "雨\n\U00020000", 3) == RECOVERY_DONE);
     CHECK(recovery_read(original.path, NULL, &record) == RECOVERY_DONE);
     CHECK(!wcscmp(record.path, original.path) && !record.key[0]);
@@ -133,33 +190,34 @@ static int recovery(const wchar_t *dir)
     CHECK(recovery_next(0, &record) == RECOVERY_NOT_FOUND);
     CHECK(recovery_remove(original.path, NULL) == RECOVERY_DONE);
     CHECK(recovery_remove(original.path, NULL) == RECOVERY_NOT_FOUND);
-    original.operation = LOAD;
-    note_execute(&original);
-    CHECK(original.result == DONE && !strcmp(original.bytes, "disk"));
+    original.operation = AETHER_MARKDOWN_LOAD;
+    aether_markdown_storage_execute(&original);
+    CHECK(original.result == AETHER_MARKDOWN_DONE && !strcmp(original.bytes, "disk"));
     CHECK(DeleteFileW(original.path));
 
     const wchar_t *key = L"..\\会话:1/草稿";
     CHECK(recovery_write(L"", L"", "", 0) == RECOVERY_INVALID);
     CHECK(recovery_write(NULL, key, "", 0) == RECOVERY_INVALID);
-    wchar_t too_long[NOTE_PATH];
-    wmemset(too_long, L'x', NOTE_PATH);
+    wchar_t too_long[AETHER_MARKDOWN_PATH];
+    wmemset(too_long, L'x', AETHER_MARKDOWN_PATH);
     CHECK(recovery_write(L"", too_long, "", 0) == RECOVERY_LIMIT);
-    char text[NOTE_BYTES];
+    char text[AETHER_MARKDOWN_BYTES];
     memset(text, 'a', sizeof(text));
     CHECK(recovery_write(L"", key, text, 0) == RECOVERY_LIMIT);
-    text[NOTE_BYTES - 1] = 0;
-    CHECK(recovery_write(L"", key, text, NOTE_BYTES - 1) == RECOVERY_DONE);
+    text[AETHER_MARKDOWN_BYTES - 1] = 0;
+    CHECK(recovery_write(L"", key, text, AETHER_MARKDOWN_BYTES - 1) == RECOVERY_DONE);
     CHECK(recovery_read(L"", key, &record) == RECOVERY_DONE);
     CHECK(!record.path[0] && !wcscmp(record.key, key));
-    CHECK(!strcmp(record.text, text) && record.cursor == NOTE_BYTES - 1);
+    CHECK(!strcmp(record.text, text) && record.cursor == AETHER_MARKDOWN_BYTES - 1);
 
-    wchar_t pattern[NOTE_PATH], sidecar[NOTE_PATH];
-    CHECK(_snwprintf_s(pattern, NOTE_PATH, _TRUNCATE, L"%ls\\u-*.rec", root) > 0);
+    wchar_t pattern[AETHER_MARKDOWN_PATH], sidecar[AETHER_MARKDOWN_PATH];
+    CHECK(_snwprintf_s(pattern, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\u-*.rec", root) > 0);
     WIN32_FIND_DATAW entry;
     HANDLE search = FindFirstFileW(pattern, &entry);
     CHECK(search != INVALID_HANDLE_VALUE);
     CHECK(FindClose(search));
-    CHECK(_snwprintf_s(sidecar, NOTE_PATH, _TRUNCATE, L"%ls\\%ls", root, entry.cFileName) > 0);
+    CHECK(_snwprintf_s(sidecar, AETHER_MARKDOWN_PATH, _TRUNCATE,
+                       L"%ls\\%ls", root, entry.cFileName) > 0);
     /* Deny replacement but not reads: a failed publish must leave the old record. */
     HANDLE file = CreateFileW(sidecar, GENERIC_READ, FILE_SHARE_READ, NULL,
                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -202,7 +260,7 @@ static int recovery(const wchar_t *dir)
     file = CreateFileW(sidecar, GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
                        FILE_ATTRIBUTE_NORMAL, NULL);
     CHECK(file != INVALID_HANDLE_VALUE);
-    offset.QuadPart = NOTE_BYTES * 2;
+    offset.QuadPart = AETHER_MARKDOWN_BYTES * 2;
     CHECK(SetFilePointerEx(file, offset, NULL, FILE_BEGIN));
     CHECK(SetEndOfFile(file));
     CHECK(CloseHandle(file));
@@ -213,15 +271,16 @@ static int recovery(const wchar_t *dir)
     search = FindFirstFileW(pattern, &entry);
     CHECK(search != INVALID_HANDLE_VALUE);
     CHECK(FindClose(search));
-    wchar_t other[NOTE_PATH];
-    CHECK(_snwprintf_s(other, NOTE_PATH, _TRUNCATE, L"%ls\\%ls", root, entry.cFileName) > 0);
+    wchar_t other[AETHER_MARKDOWN_PATH];
+    CHECK(_snwprintf_s(other, AETHER_MARKDOWN_PATH, _TRUNCATE,
+                       L"%ls\\%ls", root, entry.cFileName) > 0);
     CHECK(MoveFileW(other, sidecar));
     CHECK(recovery_read(L"", key, &record) == RECOVERY_INVALID);
     CHECK(recovery_next(0, &record) == RECOVERY_NOT_FOUND);
     CHECK(recovery_remove(L"", key) == RECOVERY_INVALID);
     CHECK(DeleteFileW(sidecar));
     CHECK(RemoveDirectoryW(root));
-    CHECK(RemoveDirectoryW(inkora));
+    CHECK(RemoveDirectoryW(verse));
     CHECK(RemoveDirectoryW(aether));
     return 0;
 }
@@ -232,15 +291,20 @@ int main(void)
     if (result) {
         return result;
     }
-    wchar_t dir[NOTE_PATH];
-    CHECK(swprintf_s(dir, NOTE_PATH, L"verse-%lu", GetCurrentProcessId()) > 0);
+    wchar_t dir[AETHER_MARKDOWN_PATH];
+    CHECK(swprintf_s(dir, AETHER_MARKDOWN_PATH, L"verse-%lu", GetCurrentProcessId()) > 0);
     CHECK(CreateDirectoryW(dir, NULL));
-    wchar_t path[NOTE_PATH];
-    DWORD n = GetFullPathNameW(dir, NOTE_PATH, path, NULL);
-    CHECK(n && n < NOTE_PATH);
+    wchar_t path[AETHER_MARKDOWN_PATH];
+    DWORD n = GetFullPathNameW(dir, AETHER_MARKDOWN_PATH, path, NULL);
+    CHECK(n && n < AETHER_MARKDOWN_PATH);
     result = roundtrip(path);
     if (result) {
         fprintf(stderr, "roundtrip failed at line %d\n", result);
+        return result;
+    }
+    result = rename_note(path);
+    if (result) {
+        fprintf(stderr, "rename failed at line %d\n", result);
         return result;
     }
     result = recovery(path);

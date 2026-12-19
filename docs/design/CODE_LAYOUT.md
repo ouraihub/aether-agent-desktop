@@ -15,6 +15,8 @@
 
 本文件解决空间问题；专题文档解决行为问题。新功能先在本文件确定落位，再按详细设计实现。规划目录不是现有代码，未开始的任务不创建空目录。
 
+共仓开发的独立 App、各 App 自己的组件项目、Aether 公共模块之间的构建与拆分边界，见 [框架与应用复用路线](DESKTOP_APP_REUSE_ROADMAP.md)。共仓不等于共享私有头、产品状态或发布入口。
+
 ## 2. 工程模块边界
 
 Aether 的模块边界由四项共同决定：
@@ -321,7 +323,7 @@ Backend生命周期与请求记录分别位于模块入口和requests目录。Pl
 
 Core Registry公开头`include/aether/core/runtime_registry.h`；内部布局`src/core/internal/runtime_registry_internal.h`；`src/core/runtime/registry.c`负责存储/Provider，`runtime.c`负责实例代次状态，`reference.c`负责借用寿命。它们进入`aether_core`，依赖仍只有Foundation，私有头不传给消费者。
 
-当前正式桌面UI入口仍位于`apps/desktop/nappgui/`，构建为可选`aether_frontend_nappgui`；Inkora 复刻位于 `apps/desktop/lvgl/`，构建为可选 `aether_inkora_lvgl` 独立技术切片。两者都暂不链接文档 Backend；正式 Backend Client 和 UI Adapter 接入仍须按 UI-01/UI-02 验收，不得把 Inkora 原型窗口标作完整产品。
+当前仓库的框架入口位于 `src/`、`include/aether/` 和框架测试目录。Verse 是独立产品；`apps/desktop/lvgl/` 和 `apps/desktop/nappgui/verse.c` 分别承载它的 LVGL 与 NAppGUI 前端。产品 target 只在显式产品构建选项打开时加入，基础框架构建不依赖 Inkora、LVGL 或 NAppGUI。最终共仓结构以 [REPOSITORY_LAYOUT.md](REPOSITORY_LAYOUT.md) 为准。
 
 ENG-05新增`include/aether/infrastructure/executor.h`及`src/infrastructure/async/`：executor.c拥有构造/关闭资源，work.c拥有任务调度/取消/结果交接，timer.c拥有单调到期事实；私有共享状态只在executor_internal.h。`aether_executor`依赖`aether_platform`并经其依赖Foundation，不链接Core/Backend/UI；子目录CMake独立维护该模块target及行为/故障测试，根CMake只装配入口。
 

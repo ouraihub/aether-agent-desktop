@@ -19,7 +19,7 @@
 | [Backend Client](../include/aether/backend/client.h)、[视图契约](../include/aether/backend/view.h)、[执行器](../include/aether/infrastructure/executor.h) | 生命周期、请求交接、执行边界可参照 | 当前 Client 不是文档的打开、编辑、保存 API。不得把请求受理当保存成功 |
 | [桌面任务](tasks/04-desktop.md)、[LVGL 记录应用设计](design/ui/lvgl-frontend.md) | Inkora LVGL 记录应用为独立 Windows 技术切片 | 不得把技术切片、静态截图或单次构建宣布为完整 Frontend、文档内核或 UI-01/UI-02 完成 |
 
-选择**独立、默认关闭的 Inkora 记录应用实验入口**。`aether_inkora_lvgl` 是当前独立 target；记录页面位于 `apps/desktop/lvgl/`，复用 LVGL Windows 驱动和字体初始化，保持单独入口，避免同一可执行文件链接两个 `wWinMain`。不要改 `third_party/lvgl/`，不要把 HTML 或 WebView 截图当 LVGL，也不要复制原版程序的资源、标识或实现。新增文档内核、公开契约、依赖、字体授权和平台桥接按仓库流程评审。
+选择**独立、默认关闭的 Verse Inkora 记录应用入口**。`aether_inkora_lvgl` 是 Verse 的 LVGL 前端 target；当前实现位于 `apps/desktop/lvgl/`，与 NAppGUI 前端共同组成 Verse App。它复用 LVGL Windows 驱动和字体初始化，保持单独入口，避免同一可执行文件链接两个 `wWinMain`。不要改 `third_party/lvgl/`，不要把 HTML 或 WebView 截图当 LVGL，也不要复制原版程序的资源、标识或实现。新增文档内核、公开契约、依赖、字体授权和平台桥接按仓库流程评审。最终目录、所有权和实施顺序以[仓库目录与产品边界](design/REPOSITORY_LAYOUT.md)为准。
 
 ### 1.2 Windows 构建：先跑现有目标
 
@@ -30,7 +30,8 @@ call scripts\msvc-env.bat
 where cl
 where ninja
 cmake --version
-cmake -S . -B build\inkora-lvgl -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_INKORA_LVGL=ON
+cmake -S . -B build\inkora-lvgl -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug ^
+  -DAETHER_BUILD_FRAMEWORK=ON -DAETHER_BUILD_VERSE=ON -DVERSE_BUILD_LVGL=ON
 cmake --build build\inkora-lvgl --target aether_inkora_lvgl -j 6
 build\inkora-lvgl\apps\desktop\lvgl\aether_inkora_lvgl.exe
 ```
