@@ -12,7 +12,7 @@ package = false
 environments = ["sys_platform == 'win32'"]
 
 [tool.uv.sources]
-pycore = { git = "https://github.com/ouraihub/pycore.git", rev = "b23725056303b480e5c68547240b207ee112c786" }
+pycore = { git = "https://github.com/ouraihub/pycore.git", rev = "f97fb1732da7d8c0e406a2124d9e0cd1d6c6dcc1" }
 
 [tool.pytest.ini_options]
 testpaths = ["."]
