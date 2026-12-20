@@ -44,32 +44,38 @@ static bool enabled(const VerseApp *app, Command action)
     return true;
 }
 
-void editor_toolbar_update(VerseApp *app)
+static void update_buttons(VerseApp *app, lv_obj_t *bar, AetherMdFormatState state)
 {
-    if (!app->editor_tools) {
-        return;
-    }
-    uint32_t count = lv_obj_get_child_count(app->editor_tools);
+    uint32_t count = lv_obj_get_child_count(bar);
     for (uint32_t i = 0; i < count; ++i) {
-        lv_obj_t *button = lv_obj_get_child(app->editor_tools, (int32_t)i);
+        lv_obj_t *button = lv_obj_get_child(bar, (int32_t)i);
         Command action = (Command)(uintptr_t)lv_obj_get_user_data(button);
         if (action == NONE) {
             continue;
         }
-        bool disabled = !enabled(app, action);
-        if (lv_obj_has_state(button, LV_STATE_DISABLED) == disabled) {
-            continue;
-        }
-        lv_obj_set_disabled(button, disabled);
-        lv_obj_t *icon = lv_obj_get_child(button, 0);
-        if (icon) {
-            uint32_t color = disabled ? app->theme.muted : app->theme.soft;
-            verse_icon_color(icon, color);
-        }
+        unsigned style = (unsigned)inline_style(action);
+        bool available = style ? (state.available & style) != 0 :
+                         action == CLEAR_STYLE ? state.clear : enabled(app, action);
+        format_button_state(app, button, available, (state.active & style) != 0);
         if (action == PARAGRAPH && lv_obj_get_child_count(button) == 2) {
             lv_obj_set_style_text_color(lv_obj_get_child(button, 1),
-                lv_color_hex(disabled ? app->theme.muted : app->theme.soft), 0);
+                lv_color_hex(available ? app->theme.soft : app->theme.muted), 0);
         }
+    }
+}
+
+void editor_toolbar_update(VerseApp *app)
+{
+    bool floating = app->format && !lv_obj_is_hidden(app->format);
+    if (!app->editor_tools && !floating) {
+        return;
+    }
+    AetherMdFormatState state = format_state(app);
+    if (app->editor_tools) {
+        update_buttons(app, app->editor_tools, state);
+    }
+    if (floating) {
+        update_buttons(app, app->format, state);
     }
 }
 

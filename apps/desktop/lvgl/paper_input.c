@@ -183,12 +183,19 @@ static lv_obj_t *task_checkbox_at(lv_obj_t *parent, int x, int y)
     return NULL;
 }
 
-static void position_format_bar(VerseApp *app)
+void paper_update_selection_ui(VerseApp *app)
 {
     lv_obj_t *bar = app->format;
+    if (!app->tab || !app->document) {
+        return;
+    }
     const AetherMarkdownRevision *rev = current(app);
+    if (!bar) {
+        return;
+    }
     lv_obj_set_hidden(bar, true);
-    if (app->dragging || rev->anchor == rev->cursor) {
+    if (!app->map->used || app->dragging ||
+        rev->anchor == rev->cursor) {
         return;
     }
     const PaperMap *map = app->map;
@@ -233,7 +240,8 @@ static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
     if (msg == WM_LBUTTONDOWN) {
         lv_obj_t *target = lv_indev_search_obj(app->screen,
                                                &(lv_point_t){x, y});
-        if (target && target != app->document && lv_obj_is_clickable(target)) {
+        if (target && target != app->screen && target != app->paper &&
+            target != app->document && lv_obj_is_clickable(target)) {
             return false;
         }
         if (!inside(app->paper, x, y) ||
@@ -264,7 +272,7 @@ static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
     int hit = paper_nearest(app->map, x - doc.x1, y - doc.y1);
     select_stop(app, hit, msg != WM_LBUTTONDOWN || (key & MK_SHIFT));
     app->dragging = msg != WM_LBUTTONUP;
-    position_format_bar(app);
+    paper_update_selection_ui(app);
     if (!app->dragging) {
         table_toolbar_update(app);
     }
@@ -377,24 +385,6 @@ void paper_command(VerseApp *app, Command command)
                 lv_label_set_text(app->status, "无法复制选区");
             } else if (command == CUT) {
                 change(app, first, last, "");
-            }
-        } else if (command >= BOLD && command <= LINK) {
-            if (memchr(rev->text + a, '\n', b - a)) {
-                lv_label_set_text(app->status, "请在同一段内设置行内格式");
-                return;
-            }
-            static const char *const marks[] = {"**", "*", "~~", "`", "==", "["};
-            const char *left = marks[command - BOLD];
-            const char *right = command == LINK ? "](https://)" : left;
-            size_t l = strlen(left), r = strlen(right);
-            bool wrapped = b - a >= l + r && !memcmp(rev->text + a, left, l) &&
-                           !memcmp(rev->text + b - r, right, r);
-            int n = wrapped ? snprintf(value, sizeof(value), "%.*s",
-                                       (int)(b - a - l - r), rev->text + a + l) :
-                              snprintf(value, sizeof(value), "%s%.*s%s", left,
-                                       (int)(b - a), rev->text + a, right);
-            if (n > 0 && n < AETHER_MARKDOWN_BYTES && change(app, first, last, value)) {
-                current(app)->anchor = first;
             }
         }
     }

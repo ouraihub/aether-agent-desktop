@@ -13,7 +13,8 @@ typedef struct PaperStop {
     uint32_t letter, color;
     const lv_font_t *font;
     lv_text_decor_t decor;
-    bool code;
+    uint32_t background;
+    lv_opa_t background_opa;
 } PaperStop;
 
 typedef struct PaperLine {
@@ -32,10 +33,12 @@ typedef struct PaperMap {
 
 void paper_line(lv_obj_t *group, const char *text, uint32_t length);
 bool paper_span(lv_obj_t *group, const char *text, uint32_t length,
-                const lv_font_t *font, uint32_t color, lv_text_decor_t decor, bool code);
+                const lv_font_t *font, uint32_t color, lv_text_decor_t decor,
+                uint32_t background, lv_opa_t background_opa);
 int paper_index(const PaperMap *map, int32_t pos);
 int paper_nearest(const PaperMap *map, int32_t x, int32_t y);
 bool paper_task_pointer(VerseApp *app, unsigned int msg, intptr_t data);
 void paper_toggle_task(VerseApp *app, lv_obj_t *checkbox);
 void paper_task_checkbox(lv_event_t *event);
+void paper_update_selection_ui(VerseApp *app);
 #endif

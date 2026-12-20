@@ -103,7 +103,7 @@ wheels = [
 [[package]]
 name = "pycore"
 version = "0.2.0"
-source = { git = "https://github.com/ouraihub/pycore.git?rev=f97fb1732da7d8c0e406a2124d9e0cd1d6c6dcc1#f97fb1732da7d8c0e406a2124d9e0cd1d6c6dcc1" }
+source = { git = "https://github.com/ouraihub/pycore.git?rev=7dbab3117d#7dbab3117d1df474a373de09759311db64c15729" }
 dependencies = [
     { name = "typer" },
 ]
@@ -252,6 +252,6 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pycore", extras = ["gui"], git = "https://github.com/ouraihub/pycore.git?rev=f97fb1732da7d8c0e406a2124d9e0cd1d6c6dcc1" },
+    { name = "pycore", extras = ["gui"], git = "https://github.com/ouraihub/pycore.git?rev=7dbab3117d" },
     { name = "pytest", specifier = "==9.0.2" },
 ]

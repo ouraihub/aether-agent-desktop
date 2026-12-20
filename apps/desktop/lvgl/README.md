@@ -26,6 +26,10 @@ built locally. System fonts are mapped locally, not redistributed.
   same editor. The top-left menu opens categories; hover or click a category
   to open its submenu. The right ellipsis opens the theme picker directly.
   Paragraph actions format the line containing the caret.
+- Inline formatting applies to a single-line selection in paper or source
+  mode. Bold, italic, underline, strike and highlight can be combined; removing
+  one keeps the others. Inline code preserves literal text rather than parsing
+  its contents as formatting.
 - Ctrl+N/O/S, Ctrl+Shift+S, Ctrl+W, Ctrl+Tab, Ctrl+Z/Y, Ctrl+A/C/X/V and
   Ctrl+B in source mode. Save As requires a new file name. An external
   change after opening blocks normal save. Close prompts before discard.

@@ -52,6 +52,7 @@ cleanup:
             CloseHandle(app.tabs[i].lease);
         }
     }
+    aether_md_inline_free(app.inline_model);
     verse_application_clear(&app.application);
     release_fonts(&app.store);
     if (SUCCEEDED(com)) {

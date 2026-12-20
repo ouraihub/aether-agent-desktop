@@ -2,6 +2,12 @@
 
 任务状态唯一来源为 [各阶段任务表](README.md)，本文件记录负责人、过程、证据和阻塞；不维护另一份状态总表。
 
+### UI-01-L · Verse 行内格式叠加
+
+- 共享 Markdown 模块以源码字节偏移记录定界符和样式，不引入 MD4C 库或源码。等长反引号通过索引匹配，代码正文保留字面符号。Verse 通过现有 application 事务提交编辑，LVGL 负责组合样式绘制及中文斜体字体回退。
+- Windows MSVC 定向构建通过；`ctest --test-dir build/table-ops -R '^(aether_markdown_inline_test|aether_markdown_document_test|verse_application_test|aether_code_quality)$' --output-on-failure` 通过 4/4。按 [实窗测试说明](../../tests/gui/verse/README.md) 运行 `test_inline_format.py` 和 `test_document_workflow.py`，通过 2/2。
+- 实窗证据位于 `build/verse-inline-gui/test_inline_format/`。验证纸面中英文粗斜体、只移除粗体、撤销/重做、切换源码后保留选区，以及各步骤保存的 Markdown 字节。未验收 NAppGUI 的行内格式接线、其他平台或完整 CommonMark/GFM 一致性；UI-01-L 仍进行中。
+
 ### Windows GUI 测试框架迁入 pycore
 
 - 框架迁入 `pycore.gui`，Zig Ink 和 Verse 均锁定 `pycore[gui]` 0.2.0（`b23725056303b480e5c68547240b207ee112c786`）。Aether 不再维护独立 GUI 工具包；产品选择器和业务断言仍由各产品测试项目持有，不改变 CMake 或 Zig 构建依赖。

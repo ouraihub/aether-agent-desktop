@@ -16,8 +16,9 @@ typedef struct FontData {
 } FontData;
 
 typedef struct FontStore {
-    FontData data[4];
-    lv_font_t *owned[8];
+    FontData data[6];
+    lv_font_t *owned[12];
+    lv_font_t oblique[5];
     int count;
     VerseFonts fonts;
     const lv_font_t *brand;
@@ -92,6 +93,13 @@ typedef struct VerseApp {
     lv_obj_t *menu_row, *flyout, *submenu, *submenu_row;
     int32_t anchor;
     struct PaperMap *map;
+    AetherMdInline *inline_model;
+    const AetherMarkdownDocument *inline_note;
+    const char *inline_source;
+    uint64_t inline_change;
+    AetherMdFormatState inline_state;
+    int32_t inline_first, inline_last;
+    bool inline_state_valid;
     struct DraftJob *draft_job;
     lv_obj_t *find_bar, *find_input;
     lv_obj_t *dialog_overlay, *link_dialog, *link_address, *link_text, *link_title;
@@ -150,10 +158,11 @@ void remember_view(VerseApp *app);
 void edit_command(VerseApp *app, Command command);
 void update_preview(VerseApp *app);
 void find_command(VerseApp *app, Command command);
-bool apply_format(VerseApp *app, int32_t first, int32_t last,
-                  Command command);
+const AetherMdInline *format_model(VerseApp *app);
+AetherMdFormatState format_state(VerseApp *app);
+AetherMdStyle inline_style(Command action);
+void format_button_state(VerseApp *app, lv_obj_t *button, bool enabled, bool active);
 bool format_command(VerseApp *app, Command command);
-bool format_image_file(VerseApp *app);
 void update_status(VerseApp *app);
 void document_page(VerseApp *app, lv_obj_t *frame);
 const char *inline_format_icon(Command action);

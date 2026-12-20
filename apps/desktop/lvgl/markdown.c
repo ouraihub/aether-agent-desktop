@@ -182,9 +182,10 @@ static void add_footnote_block(lv_obj_t *document, const char *line,
 }
 
 static void add_callout_block(lv_obj_t *document, const char *first,
-                              const char *after, const VerseTheme *theme,
-                              const VerseFonts *fonts)
+                              const char *after, const VerseInlineView *view)
 {
+    const VerseTheme *theme = view->theme;
+    const VerseFonts *fonts = view->fonts;
     lv_obj_t *block = make_block(document, 8, 8);
     lv_obj_set_style_bg_color(block, lv_color_hex(theme->accent_soft), 0);
     lv_obj_set_style_bg_opa(block, LV_OPA_30, 0);
@@ -196,8 +197,7 @@ static void add_callout_block(lv_obj_t *document, const char *first,
         uint32_t length;
         const char *next = next_line(line, after, &length);
         if (length >= 2 && line[0] == '>' && line[1] == ' ') {
-            verse_inline(block, line + 2, length - 2, fonts->body,
-                         fonts->bold, theme->ink, theme, fonts->code);
+            verse_inline(block, line + 2, length - 2, view, fonts->body);
         }
         line = next;
     }
@@ -236,11 +236,12 @@ static uint32_t scalar_offset(const char *source, const char *value)
     return result;
 }
 
-static void add_list_item(lv_obj_t *document, const char *source,
-                          const char *line, uint32_t length,
-                          uint32_t number, const VerseTheme *theme,
-                          const VerseFonts *fonts)
+static void add_list_item(lv_obj_t *document, const char *line, uint32_t length,
+                          uint32_t number, const VerseInlineView *view)
 {
+    const char *source = view->source;
+    const VerseTheme *theme = view->theme;
+    const VerseFonts *fonts = view->fonts;
     uint32_t prefix;
     bool ordered;
     if (!list_prefix(line, length, &prefix, &ordered)) {
@@ -301,15 +302,15 @@ static void add_list_item(lv_obj_t *document, const char *source,
         lv_obj_set_style_text_font(bullet_label, fonts->body, 0);
         lv_obj_set_style_text_color(bullet_label, lv_color_hex(theme->accent), 0);
     }
-    verse_inline(row, line + prefix, length - prefix,
-                 fonts->body, fonts->bold,
-                 theme->ink, theme, fonts->code);
+    verse_inline(row, line + prefix, length - prefix, view, fonts->body);
     lv_obj_set_flex_grow(lv_obj_get_child(row, -1), 1);
 }
 
 static void add_quote(lv_obj_t *document, const char *first, const char *after,
-                      const VerseTheme *theme, const VerseFonts *fonts)
+                      const VerseInlineView *view)
 {
+    const VerseTheme *theme = view->theme;
+    const VerseFonts *fonts = view->fonts;
     lv_obj_t *quote = make_block(document, 5, 5);
     lv_obj_set_style_margin_bottom(quote, 8, 0);
     lv_obj_set_style_border_opa(quote, LV_OPA_50, 0);
@@ -322,17 +323,17 @@ static void add_quote(lv_obj_t *document, const char *first, const char *after,
         uint32_t length;
         const char *next = next_line(line, after, &length);
         if (length >= 2 && line[0] == '>' && ascii_space(line[1])) {
-            verse_inline(quote, line + 2, length - 2,
-                       fonts->body, fonts->bold,
-                       theme->soft, theme, fonts->code);
+            verse_inline(quote, line + 2, length - 2, view, fonts->body);
         }
         line = next;
     }
 }
 
-void verse_markdown_render(lv_obj_t *document, const char *source,
-                           const VerseTheme *theme, const VerseFonts *fonts)
+void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view)
 {
+    const char *source = view->source;
+    const VerseTheme *theme = view->theme;
+    const VerseFonts *fonts = view->fonts;
     lv_obj_clean(document);
     const uint32_t source_size = source_length(source);
     const char *end = source + source_size;
@@ -375,7 +376,7 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
                 }
                 block_after = block_next;
             }
-            add_callout_block(document, line, block_after, theme, fonts);
+            add_callout_block(document, line, block_after, view);
             line = block_after;
             continue;
         }
@@ -390,7 +391,7 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
                 }
                 block_after = block_next;
             }
-            add_quote(document, line, block_after, theme, fonts);
+            add_quote(document, line, block_after, view);
             line = block_after;
             continue;
         }
@@ -408,8 +409,7 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
                                  &list_ordered) || list_ordered != ordered) {
                     break;
                 }
-                add_list_item(document, source, list_line, list_length, number,
-                              theme, fonts);
+                add_list_item(document, list_line, list_length, number, view);
                 number++;
                 list_line = list_next;
             }
@@ -445,15 +445,13 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
                 lv_obj_t *heading = make_block(document, level == 1 ? 0 : 24,
                                                level == 1 ? 4 : 0);
                 verse_inline(heading, line + prefix_size, length - prefix_size,
-                           heading_font,
-                           fonts->bold, theme->ink, theme, fonts->code);
+                             view, heading_font);
                 line = next;
                 continue;
             }
         }
         lv_obj_t *block = make_block(document, 2, 7);
-        verse_inline(block, line, length, fonts->body, fonts->bold,
-                     theme->ink, theme, fonts->code);
+        verse_inline(block, line, length, view, fonts->body);
         line = next;
     }
     if (!source_size) {

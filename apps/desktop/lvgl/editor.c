@@ -415,22 +415,6 @@ void edit_command(VerseApp *app, Command command)
         } else if (command == CUT) {
             replace(app, range, "");
         }
-    } else if (command >= BOLD && command <= LINK) {
-        static const char *const markers[] = {"**", "*", "~~", "`", "==", "["};
-        const char *left = markers[command - BOLD];
-        const char *right = command == LINK ? "](https://)" : left;
-        size_t a = strlen(left), b = strlen(right);
-        bool wrapped = end - start >= a + b && !memcmp(text + start, left, a) &&
-                       !memcmp(text + end - b, right, b);
-        int n = wrapped ? snprintf(value, sizeof(value), "%.*s",
-                                   (int)(end - start - a - b), text + start + a) :
-                          snprintf(value, sizeof(value), "%s%.*s%s",
-                                   left, (int)(end - start), text + start, right);
-        if (n < 0 || n >= AETHER_MARKDOWN_BYTES) {
-            lv_label_set_text(app->status, "修改超出 16 KiB 限制");
-        } else if (replace(app, range, value)) {
-            select_to(app, range.first, true);
-        }
     }
 }
 

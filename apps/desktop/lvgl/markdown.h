@@ -5,6 +5,8 @@
 
 #include <lvgl/lvgl.h>
 
+#include "aether/markdown/inline.h"
+
 typedef struct VerseTheme {
     uint32_t chrome;
     uint32_t paper;
@@ -21,16 +23,22 @@ typedef struct VerseTheme {
 
 /* Borrowed until the last display has been destroyed. */
 typedef struct VerseFonts {
-    const lv_font_t *ui, *body, *bold, *h1, *h2, *code, *caption;
+    const lv_font_t *ui, *body, *bold, *italic, *bold_italic;
+    const lv_font_t *h1, *h2, *h1_italic, *h2_italic, *code, *caption;
 } VerseFonts;
 
+typedef struct VerseInlineView {
+    const char *source;
+    const AetherMdInline *model;
+    const VerseTheme *theme;
+    const VerseFonts *fonts;
+} VerseInlineView;
+
 void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
-                  const lv_font_t *font, const lv_font_t *bold_font,
-                  uint32_t color, const VerseTheme *theme, const lv_font_t *mono);
+                  const VerseInlineView *view, const lv_font_t *base);
 void verse_code_line(lv_obj_t *row, const char *line, uint32_t length,
                      uint32_t number, const VerseTheme *theme,
                      const VerseFonts *fonts);
-void verse_markdown_render(lv_obj_t *document, const char *source,
-                           const VerseTheme *theme, const VerseFonts *fonts);
+void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view);
 
 #endif

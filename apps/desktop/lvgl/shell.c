@@ -397,7 +397,7 @@ void show_shell(VerseApp *app)
     lv_obj_set_user_data(screen, app);
     app->editor = app->document = app->paper = app->side = NULL;
     app->tooltip = NULL;
-    app->editor_tools = app->paragraph_popup = NULL;
+    app->format = app->editor_tools = app->paragraph_popup = NULL;
     app->find_bar = app->find_input = NULL;
     app->dialog_overlay = NULL;
     app->link_dialog = app->link_address = app->link_text = app->link_title = NULL;

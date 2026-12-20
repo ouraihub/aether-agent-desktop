@@ -111,7 +111,8 @@ void paper_line(lv_obj_t *group, const char *text, uint32_t length)
 /* The Markdown parser supplies actual slices, not strings to search for.
  * Repeated words and hidden markup thus have distinct source positions. */
 bool paper_span(lv_obj_t *group, const char *text, uint32_t length,
-                const lv_font_t *font, uint32_t color, lv_text_decor_t decor, bool code)
+                const lv_font_t *font, uint32_t color, lv_text_decor_t decor,
+                uint32_t background, lv_opa_t background_opa)
 {
     PaperLine *line = lv_obj_get_user_data(group);
     if (!line) {
@@ -130,7 +131,7 @@ bool paper_span(lv_obj_t *group, const char *text, uint32_t length,
         }
         int32_t width = lv_font_get_glyph_width(font, ch, 0);
         map->stops[map->used++] = (PaperStop){pos, 0, 0, width, 0, ch, color,
-                                              font, decor, code};
+                                              font, decor, background, background_opa};
     }
     line->end = map->used;
     return true;
@@ -139,6 +140,11 @@ bool paper_span(lv_obj_t *group, const char *text, uint32_t length,
 static void measure(PaperMap *map, PaperLine *line)
 {
     lv_obj_t *group = line->group;
+    /* Text spans are selection content, not LVGL controls. The Win32 paper
+     * handler owns drag selection and must receive clicks on newly rendered
+     * spans as well as clicks on the empty line. */
+    lv_obj_set_clickable(group, false);
+    lv_obj_set_click_focusable(group, false);
     int32_t width = lv_obj_get_content_width(group);
     const lv_font_t *font = lv_obj_get_style_text_font(group, 0);
     int32_t height = lv_font_get_line_height(font);
@@ -272,10 +278,10 @@ static void paint(lv_event_t *event)
             continue;
         }
         bool selected = start <= stop->pos && stop->pos < end;
-        if (selected || stop->code) {
+        if (selected || stop->background_opa) {
             lv_area_t box = {p.x, p.y, p.x + stop->width - 1, p.y + stop->height - 1};
-            rect.bg_color = lv_color_hex(selected ? app->theme.accent : app->theme.inline_code);
-            rect.bg_opa = selected ? LV_OPA_30 : LV_OPA_COVER;
+            rect.bg_color = lv_color_hex(selected ? app->theme.accent : stop->background);
+            rect.bg_opa = selected ? LV_OPA_30 : stop->background_opa;
             lv_draw_rect(layer, &rect, &box);
         }
         if (stop->letter) {
@@ -345,7 +351,9 @@ void paper_render(VerseApp *app)
         }
         scalar += (map->source[i] & 0xc0) != 0x80;
     }
-    verse_markdown_render(app->document, map->source, &app->theme, &app->store.fonts);
+    const VerseInlineView view = {map->source, format_model(app),
+                                  &app->theme, &app->store.fonts};
+    verse_markdown_render(app->document, &view);
     map->source = NULL;
     for (uint32_t i = 0; i < lv_obj_get_child_count(app->document); ++i) {
         lv_obj_t *table = lv_obj_get_child(app->document, (int32_t)i);
@@ -391,4 +399,5 @@ void paper_render(VerseApp *app)
     }
     lv_obj_invalidate(app->document);
     table_toolbar_update(app);
+    paper_update_selection_ui(app);
 }

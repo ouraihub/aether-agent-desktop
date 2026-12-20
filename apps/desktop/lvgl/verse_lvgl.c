@@ -226,8 +226,8 @@ static void dispatch(VerseApp *app, Command action)
             }
             lv_unlock();
         }
-    } else if (((action >= UNDERLINE && action <= CLEAR_STYLE) ||
-               action == FORMULA_INLINE) && app->tab) {
+    } else if ((inline_style(action) || (action >= UNDERLINE && action <= CLEAR_STYLE)) &&
+               app->tab) {
         if (!app->read_only) {
             lv_lock();
             (void)format_command(app, action);
@@ -421,6 +421,9 @@ static void run(VerseApp *app)
         uint32_t delay = lv_timer_handler();
         if (app->preview) {
             update_preview(app);
+        }
+        if (app->paper && !app->editor && !app->transition) {
+            paper_update_selection_ui(app);
         }
         editor_toolbar_update(app);
         Command action = (Command)InterlockedExchange(&app->command, NONE);

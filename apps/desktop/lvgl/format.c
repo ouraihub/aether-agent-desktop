@@ -1,48 +1,136 @@
 #include "shell.h"
+#include "icons.h"
 
-#include <commdlg.h>
 #include <stdio.h>
 #include <string.h>
 
-bool format_image_file(VerseApp *app)
+AetherMdStyle inline_style(Command action)
 {
-    wchar_t path[AETHER_MARKDOWN_PATH] = {0};
-    OPENFILENAMEW dialog = {0};
-    if (!app || !app->tab || !app->editor) {
+    switch (action) {
+    case BOLD: return AETHER_MD_BOLD;
+    case ITALIC: return AETHER_MD_ITALIC;
+    case UNDERLINE: return AETHER_MD_UNDERLINE;
+    case STRIKE: return AETHER_MD_STRIKE;
+    case INLINE_CODE: return AETHER_MD_CODE;
+    case HIGHLIGHT: return AETHER_MD_HIGHLIGHT;
+    default: return AETHER_MD_CLEAR;
+    }
+}
+
+const AetherMdInline *format_model(VerseApp *app)
+{
+    const AetherMarkdownDocument *note = app->tab ? app->tab->note : NULL;
+    const char *source = note ? aether_markdown_document_text(note) : NULL;
+    uint64_t change = note ? note->change : 0;
+    if (app->inline_note != note || app->inline_source != source ||
+        app->inline_change != change) {
+        aether_md_inline_free(app->inline_model);
+        app->inline_model = source ? aether_md_inline_parse(source) : NULL;
+        app->inline_note = note;
+        app->inline_source = source;
+        app->inline_change = change;
+        app->inline_state_valid = false;
+    }
+    return app->inline_model;
+}
+
+static bool format_range(const VerseApp *app, int32_t *first, int32_t *last)
+{
+    if (!app->tab || app->read_only) {
         return false;
     }
-    dialog.lStructSize = sizeof(dialog);
-    dialog.hwndOwner = app->window;
-    dialog.lpstrFile = path;
-    dialog.nMaxFile = AETHER_MARKDOWN_PATH;
-    dialog.lpstrFilter = L"Images\0*.png;*.jpg;*.jpeg;*.gif;*.webp\0";
-    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
-    if (!GetOpenFileNameW(&dialog)) {
-        return false;
+    if (app->editor) {
+        lv_obj_t *label = lv_textarea_get_label(app->editor);
+        uint32_t a = lv_label_get_text_selection_start(label);
+        uint32_t b = lv_label_get_text_selection_end(label);
+        if (a == b || LV_MAX(a, b) >= AETHER_MARKDOWN_BYTES) {
+            return false;
+        }
+        *first = (int32_t)LV_MIN(a, b);
+        *last = (int32_t)LV_MAX(a, b);
+    } else {
+        const AetherMarkdownDocument *note = app->tab->note;
+        const AetherMarkdownRevision *rev = &note->history[note->index];
+        *first = LV_MIN(rev->cursor, rev->anchor);
+        *last = LV_MAX(rev->cursor, rev->anchor);
     }
-    char utf8[AETHER_MARKDOWN_PATH * 4];
-    if (!WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8, sizeof(utf8), NULL, NULL)) {
-        return false;
+    return *first >= 0 && *first < *last;
+}
+
+AetherMdFormatState format_state(VerseApp *app)
+{
+    int32_t first, last;
+    if (!format_range(app, &first, &last)) {
+        return (AetherMdFormatState){0};
     }
-    lv_obj_t *label = lv_textarea_get_label(app->editor);
-    uint32_t a = lv_label_get_text_selection_start(label);
-    uint32_t b = lv_label_get_text_selection_end(label);
-    if (a == b || a == LV_LABEL_TEXT_SELECTION_OFF ||
-        b == LV_LABEL_TEXT_SELECTION_OFF) {
-        return false;
+    const AetherMdInline *model = format_model(app);
+    if (!app->inline_state_valid || first != app->inline_first || last != app->inline_last) {
+        const char *source = app->inline_source;
+        app->inline_state = aether_md_format_state(model,
+            aether_markdown_document_offset(source, first),
+            aether_markdown_document_offset(source, last));
+        app->inline_first = first;
+        app->inline_last = last;
+        app->inline_state_valid = true;
     }
-    const char *text = aether_markdown_document_text(app->tab->note);
-    size_t start = aether_markdown_document_offset(text, LV_MIN(a, b));
-    size_t end = aether_markdown_document_offset(text, LV_MAX(a, b));
+    return app->inline_state;
+}
+
+void format_button_state(VerseApp *app, lv_obj_t *button, bool enabled, bool active)
+{
+    bool disabled = !enabled;
+    if (lv_obj_has_state(button, LV_STATE_DISABLED) == disabled &&
+        lv_obj_has_state(button, LV_STATE_CHECKED) == active) {
+        return;
+    }
+    lv_obj_set_disabled(button, disabled);
+    lv_obj_set_checked(button, active);
+    lv_obj_set_style_bg_color(button, lv_color_hex(app->theme.accent_soft),
+                              LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_CHECKED);
+    lv_obj_t *icon = lv_obj_get_child(button, 0);
+    if (icon) {
+        verse_icon_color(icon, disabled ? app->theme.muted :
+                         active ? app->theme.accent : app->theme.soft);
+    }
+}
+
+static int32_t scalar_count(const char *text, size_t size)
+{
+    int32_t count = 0;
+    for (size_t i = 0; i < size; ++i) {
+        count += ((unsigned char)text[i] & 192u) != 128u;
+    }
+    return count;
+}
+
+static bool apply_inline(VerseApp *app, int32_t first, int32_t last,
+                         AetherMdStyle style)
+{
+    const AetherMdInline *model = format_model(app);
+    const char *source = app->inline_source;
     char value[AETHER_MARKDOWN_BYTES];
-    int written = snprintf(value, sizeof(value), "![%.*s](%s)",
-                           (int)(end - start), text + start, utf8);
-    if (written < 0 || (size_t)written >= sizeof(value)) {
+    AetherMdEdit edit;
+    if (!aether_md_inline_edit(model, aether_markdown_document_offset(source, first),
+                               aether_markdown_document_offset(source, last),
+                               style, value, sizeof(value), &edit)) {
         return false;
     }
-    return verse_application_replace(&app->application, LV_MIN(a, b), LV_MAX(a, b),
-                                     value, LV_MIN(a, b) +
-                                     aether_markdown_document_length(value));
+    int32_t from = scalar_count(source, edit.first);
+    int32_t to = from + scalar_count(source + edit.first, edit.last - edit.first);
+    int32_t a = from + scalar_count(value, edit.selection_first);
+    int32_t b = from + scalar_count(value, edit.selection_last);
+    if (!verse_application_replace(&app->application, from, to, value, b)) {
+        return false;
+    }
+    AetherMarkdownDocument *note = app->tab->note;
+    note->history[note->index - 1].anchor = first;
+    note->history[note->index - 1].cursor = last;
+    note->history[note->index].anchor = a;
+    app->tab->selected_from = (uint32_t)a;
+    app->tab->selected_to = (uint32_t)b;
+    app->refresh = true;
+    return true;
 }
 
 static bool format_action(Command command)
@@ -54,12 +142,6 @@ static void markers(Command command, const char **left, const char **right)
 {
     *left = *right = "";
     switch (command) {
-        case BOLD: *left = *right = "**"; break;
-        case ITALIC: *left = *right = "*"; break;
-        case UNDERLINE: *left = "<u>"; *right = "</u>"; break;
-        case INLINE_CODE: *left = *right = "`"; break;
-        case STRIKE: *left = *right = "~~"; break;
-        case HIGHLIGHT: *left = *right = "=="; break;
         case FORMULA_INLINE: *left = *right = "$"; break;
         case SUBSCRIPT: *left = "<sub>"; *right = "</sub>"; break;
         case SUPERSCRIPT: *left = "<sup>"; *right = "</sup>"; break;
@@ -117,24 +199,6 @@ static bool apply(VerseApp *app, int32_t first, int32_t last, Command command)
         return n >= 0 && (size_t)n < sizeof(value) &&
                replace_selection(app, first, last, value);
     }
-    if (command == CLEAR_STYLE) {
-        static const Command styles[] = {BOLD, ITALIC, UNDERLINE, INLINE_CODE,
-            STRIKE, HIGHLIGHT, FORMULA_INLINE, SUBSCRIPT, SUPERSCRIPT, COMMENT};
-        size_t size = end - start;
-        memcpy(value, text + start, size);
-        value[size] = 0;
-        for (size_t i = 0; i < sizeof(styles) / sizeof(styles[0]); ++i) {
-            markers(styles[i], &left, &right);
-            size_t a = strlen(left), b = strlen(right);
-            if (size >= a + b && !memcmp(value, left, a) &&
-                !memcmp(value + size - b, right, b)) {
-                memmove(value, value + a, size - a - b);
-                size -= a + b;
-                value[size] = 0;
-            }
-        }
-        return replace_selection(app, first, last, value);
-    }
     markers(command, &left, &right);
     size_t a = strlen(left), b = strlen(right);
     bool wrapped = end - start >= a + b && !memcmp(text + start, left, a) &&
@@ -148,34 +212,24 @@ static bool apply(VerseApp *app, int32_t first, int32_t last, Command command)
            replace_selection(app, first, last, value);
 }
 
-bool apply_format(VerseApp *app, int32_t first, int32_t last, Command command)
-{
-    return app && app->tab && format_action(command) &&
-           apply(app, first, last, command);
-}
-
 bool format_command(VerseApp *app, Command command)
 {
-    if (!app || !app->tab || !format_action(command)) {
+    int32_t first, last;
+    if (!format_action(command)) {
         return false;
     }
-    if (app->editor) {
-        lv_obj_t *label = lv_textarea_get_label(app->editor);
-        uint32_t a = lv_label_get_text_selection_start(label);
-        uint32_t b = lv_label_get_text_selection_end(label);
-        if (a != b && a != LV_LABEL_TEXT_SELECTION_OFF &&
-            b != LV_LABEL_TEXT_SELECTION_OFF) {
-            return apply_format(app, (int32_t)LV_MIN(a, b),
-                                (int32_t)LV_MAX(a, b), command);
+    if (format_range(app, &first, &last)) {
+        AetherMdStyle style = inline_style(command);
+        if (style == AETHER_MD_CLEAR && command != CLEAR_STYLE) {
+            return apply(app, first, last, command);
         }
-    } else {
-        AetherMarkdownRevision *revision =
-            &app->tab->note->history[app->tab->note->index];
-        int32_t first = LV_MIN(revision->anchor, revision->cursor);
-        int32_t last = LV_MAX(revision->anchor, revision->cursor);
-        if (first != last) {
-            return apply_format(app, first, last, command);
+        if (apply_inline(app, first, last, style)) {
+            return true;
         }
+        if (app->status) {
+            lv_label_set_text(app->status, "当前选区无法安全应用此格式");
+        }
+        return false;
     }
     if (app->status) {
         lv_label_set_text(app->status, "请先选择要格式化的文本");
