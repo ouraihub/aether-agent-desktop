@@ -94,7 +94,7 @@
 - 记录类型：实现/验证。负责人：当前 AI 会话。基线为已接受的 ADR-0009；Verse LVGL 仅为 Windows Inkora 技术切片，不是正式 Frontend。
 - 范围：按用户提供的最大化 Inkora 完整文件菜单截图，整理分组、顺序、快捷键、最近文件子菜单及紧凑窗口滚动；复用现有 `verse_documents`、`verse_storage` 与 Win32 对话框，不改公共 API 或正式 UI 决策。
 - 文件操作：本次运行内最多 8 条最近路径；重新打开最后关闭的已保存文件（从磁盘重读）；顺序保存所有脏/未命名标签，取消或失败即停止，已完成写入不回滚；同目录、目标不存在且源文件仍匹配保存基线时重命名；资源管理器定位、复制路径和文档属性读取当前文档状态。
-- 明确禁用：新建窗口、持久版本历史、编码选择（仅 UTF-8）、导入、导出、打印和独立偏好窗口；菜单标记尚未实现。最近列表和重开路径不跨进程保存。
+- 明确禁用：新建窗口、持久版本历史、导入、导出、打印和独立偏好窗口；菜单标记尚未实现。编码选择已迁移到 Markdown 存储层，支持 11 种编码、BOM、CRLF 和无损转换检查。最近列表和重开路径不跨进程保存。
 - 已执行验证：`cmake -S . -B build\\inkora-lvgl -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_INKORA_LVGL=ON`、`cmake --build build\\inkora-lvgl --target aether_inkora_lvgl verse_test verse_palettes -j 6`、`ctest --test-dir build\\inkora-lvgl -R verse_ --output-on-failure`；MSVC 19.44，构建成功，CTest 2/2 通过。`verse_document_roundtrip` 覆盖存储回读、外部修改冲突、保存另存及重命名的源/目标冲突、越目录拒绝、未保存编辑保留。
 - 实窗证据：最大化 1536×816 客户区截图 `build/verse-file-menu-check.png` 显示完整文件飞出菜单和禁用项；最近子菜单截图 `build/verse-recent-menu-check.png` 显示本次运行尚无最近项时的空状态。紧凑 700×570 截图 `build/verse-compact-menu-check.png` 显示窗口缩小，但打开文件飞出菜单的自动点击转到了“编辑”分类，因此紧凑文件菜单滚动仍未验证。截图由目标窗口 PrintWindow 获取。
 - 未完成验证：保存全部跨标签取消/失败停止及打开、重命名、资源管理器、复制路径等对话框端到端操作未通过窗口自动化观察。macOS/Linux、IME/AT、完整 Backend Client 与正式 Frontend 不在本切片验收内。
@@ -104,6 +104,13 @@
 - 交接：紧凑文件飞出菜单滚动、保存全部失败路径和文件对话框端到端自动化未完成；本轮菜单截图与存储回归不覆盖这些场景。
 
 ## 执行记录
+
+### 2026-12-20 · ENCODING-MIGRATION · 编码选择迁移到主干
+
+- 评估并保留 stash 中的编码功能价值；放弃旧 `notebook`、`files_win32`、`verse` 文件及旧 UI 拆分，因为远程主干已迁移到模块化 Markdown/Application 结构。
+- 当前主干在 `include/aether/markdown`、`src/markdown` 和模块化 LVGL 文件工具中接入 UTF-8、GBK、GB18030、Big5、Shift_JIS、EUC-JP、EUC-KR、Windows-1252、ISO-8859-1、UTF-16LE、UTF-16BE。
+- 内存正文保持 UTF-8/LF；文件边界处理所选编码、BOM、CRLF 和原始字节冲突快照。不可无损表示的字符、非法字节、非法换行和坏 BOM 被拒绝。
+- 已验证：MSVC `/W4 /WX /utf-8` 编译 `aether_markdown_document_test`、`aether_markdown_inline_test`、`aether_markdown_encoding_test`、`verse_lvgl`、`verse_test`、`verse_palettes`；CTest 5/5 通过。GUI 编码菜单已接入当前模块化菜单，但未运行完整 GUI 场景套件。
 
 ### 2026-11-07 · DEC-01 · 完成
 

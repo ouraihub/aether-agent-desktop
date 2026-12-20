@@ -36,7 +36,7 @@ else()
 endif()
 
 if(WIN32)
-    add_library(aether_markdown_storage STATIC storage_win32.c)
+    add_library(aether_markdown_storage STATIC storage_win32.c encoding_win32.c)
     target_include_directories(aether_markdown_storage
         PUBLIC
             ${PROJECT_SOURCE_DIR}/include
@@ -51,5 +51,17 @@ if(WIN32)
         target_compile_options(aether_markdown_storage PRIVATE
             -Wall -Wextra -Wpedantic -Wconversion -Wshadow
             -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wundef -Werror)
+    endif()
+endif()
+if(WIN32 AND BUILD_TESTING)
+    add_executable(aether_markdown_encoding_test
+        ${PROJECT_SOURCE_DIR}/tests/markdown/encoding_test.c)
+    target_link_libraries(aether_markdown_encoding_test PRIVATE aether_markdown_storage)
+    target_compile_features(aether_markdown_encoding_test PRIVATE c_std_17)
+    add_test(NAME aether_markdown_encoding_test COMMAND aether_markdown_encoding_test)
+    if(MSVC)
+        target_compile_options(aether_markdown_encoding_test PRIVATE /W4 /WX /utf-8)
+        set_target_properties(aether_markdown_encoding_test PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     endif()
 endif()

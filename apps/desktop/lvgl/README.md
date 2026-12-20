@@ -46,12 +46,19 @@ built locally. System fonts are mapped locally, not redistributed.
 - Rename stays in the same folder, does not overwrite another file, and keeps
   unsaved edits and undo history, but only after the disk file still matches
   the editor's saved baseline. File Explorer selection, path copying and
-  document properties are available where applicable. New window, persistent
-  version history, encoding selection, import, export, print and preferences
-  are visibly unavailable in this preview. Verse is separate from the formal
-  NAppGUI desktop frontend.
-- Six tabs, 32 snapshots per tab, UTF-8 Markdown smaller than 16 KiB,
-  optional BOM and uniform LF or CRLF. The folder pane lists up to 64
+  document properties are available where applicable. Import, export, print
+  and preferences remain separate preview actions. Verse is separate from
+  the formal NAppGUI desktop frontend.
+- The file encoding menu supports UTF-8, GBK, GB18030, Big5, Shift_JIS,
+  EUC-JP, EUC-KR, Windows-1252, ISO-8859-1, UTF-16LE and UTF-16BE.
+  Document text stays UTF-8/LF in memory; selected file encoding, BOM and
+  CRLF are applied only at storage boundaries. Reloading with another
+  encoding preserves the active tab until decoding succeeds and asks before
+  discarding dirty edits. Unrepresentable characters and invalid byte
+  sequences are rejected instead of replaced.
+- Six tabs, 32 snapshots per tab, and Markdown smaller than 16 KiB in UTF-8
+  memory form. Disk files may use any encoding from the menu and remain
+  limited to 64 KiB of encoded bytes. The folder pane lists up to 64
   Markdown files at one level. Unsaved edits are periodically checkpointed
   (~1.5 s) as plaintext in `%LOCALAPPDATA%\Aether\Verse\recovery`. On restart
   they open as unbound drafts, never over the original. Save to a new file

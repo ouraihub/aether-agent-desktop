@@ -174,11 +174,16 @@ void show_file_details(const VerseApp *app, Command command)
     const wchar_t *path = note->path;
     if (command == FILE_PROPERTIES) {
         wchar_t message[AETHER_MARKDOWN_PATH + 128];
-        int n = swprintf_s(message, _countof(message),
-            L"路径：%ls\n编码：%ls\n换行：%ls\n正文：%zu 字节（UTF-8）\n状态：%ls",
-            *path ? path : L"未保存到文件", note->bom ? L"UTF-8 BOM" : L"UTF-8",
+        wchar_t encoding[32];
+        const char *name = aether_markdown_encoding_name(note->encoding);
+        int converted = MultiByteToWideChar(CP_UTF8, 0, name, -1,
+                                             encoding, _countof(encoding));
+        int n = converted ? swprintf_s(message, _countof(message),
+            L"路径：%ls\n编码：%ls%ls\n换行：%ls\n正文：%zu 字节（UTF-8）\n状态：%ls",
+            *path ? path : L"未保存到文件", encoding,
+            note->bom ? L" BOM" : L"",
             note->crlf ? L"CRLF" : L"LF", strlen(aether_markdown_document_text(note)),
-            aether_markdown_document_dirty(note) ? L"有未保存修改" : L"无未保存修改");
+            aether_markdown_document_dirty(note) ? L"有未保存修改" : L"无未保存修改") : -1;
         if (n >= 0) {
             MessageBoxW(app->window, message, L"文档属性", MB_ICONINFORMATION);
             return;

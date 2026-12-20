@@ -30,7 +30,7 @@ static const MenuItem file_items[] = {
     {REVEAL_FILE, "在文件资源管理器中显示", NULL},
     {COPY_PATH, "复制文件路径", NULL}, {FILE_PROPERTIES, "文档属性…", NULL},
     {VERSION_HISTORY, "版本历史…", NULL},
-    {REOPEN_ENCODING, "选择编码重新打开", "仅 UTF-8"}, {0},
+    {REOPEN_ENCODING, "选择编码重新打开", NULL}, {0},
     {IMPORT_FILE, "导入…", NULL}, {EXPORT_FILE, "导出", "›"},
     {PRINT_FILE, "打印…", "Ctrl+Alt+P"}, {0},
     {CLOSE_TAB, "关闭标签页", "Ctrl+W"}, {0},

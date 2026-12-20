@@ -188,9 +188,26 @@ static void request_rename(VerseApp *app)
             return;
         }
     }
-    memcpy(req->expected, note->baseline, strlen(note->baseline) + 1);
+    req->expected_count = note->disk_size;
+    memcpy(req->expected, note->disk_baseline, note->disk_size);
     app->request_tab = app->active;
     start_request(app);
+}
+
+static bool allow_encoding_reload(VerseApp *app)
+{
+    AetherMarkdownDocument *note = app->tab->note;
+    if (!aether_markdown_document_dirty(note)) {
+        return true;
+    }
+    wchar_t title[AETHER_MARKDOWN_PATH];
+    if (!MultiByteToWideChar(CP_UTF8, 0, app->tab->title, -1,
+                             title, AETHER_MARKDOWN_PATH)) {
+        return false;
+    }
+    return MessageBoxW(app->window, L"重新打开将丢弃未保存修改。\n"
+        L"选择“否”返回编辑，按 Ctrl+S 保存。", title,
+        MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) == IDYES;
 }
 
 static void request_open(VerseApp *app, Command command)
@@ -198,8 +215,29 @@ static void request_open(VerseApp *app, Command command)
     AetherMarkdownStorageRequest *req = &app->request;
     req->path[0] = 0;
     req->operation = command == OPEN_DIR ? AETHER_MARKDOWN_LIST : AETHER_MARKDOWN_LOAD;
-    if (command == OPEN_DIR) {
+    req->encoding = AETHER_MARKDOWN_ENCODING_UTF8;
+    app->reload_encoding = command >= ENCODING_ID &&
+        command < ENCODING_ID + AETHER_MARKDOWN_ENCODING_COUNT;
+    if (app->reload_encoding) {
+        if (!app->tab || !app->tab->note->path[0]) {
+            app->reload_encoding = false;
+            return;
+        }
+        if ((AetherMarkdownEncoding)(command - ENCODING_ID) == app->tab->note->encoding) {
+            app->reload_encoding = false;
+            return;
+        }
+        if (!allow_encoding_reload(app)) {
+            app->reload_encoding = false;
+            return;
+        }
+        memcpy(req->path, app->tab->note->path, sizeof(req->path));
+        req->encoding = (AetherMarkdownEncoding)(command - ENCODING_ID);
+        app->request_tab = app->active;
+    }
+    if (!app->reload_encoding && command == OPEN_DIR) {
         if (!choose_folder(app->window, req->path)) {
+            app->reload_encoding = false;
             return;
         }
     } else if (command == REOPEN_CLOSED) {
@@ -207,13 +245,13 @@ static void request_open(VerseApp *app, Command command)
             return;
         }
         memcpy(req->path, app->closed_path, sizeof(req->path));
-    } else if (command >= RECENT_ID) {
+    } else if (command >= RECENT_ID && command < ENCODING_ID) {
         int i = (int)command - RECENT_ID;
         if (i >= app->recent_count) {
             return;
         }
         memcpy(req->path, app->recent[i], sizeof(req->path));
-    } else if (command >= FILE_ID) {
+    } else if (command >= FILE_ID && command < RECENT_ID) {
         int i = (int)command - FILE_ID;
         if (i >= app->folder.count) {
             return;
@@ -227,9 +265,10 @@ static void request_open(VerseApp *app, Command command)
         }
     }
     if (!req->path[0] && !choose_path(app->window, req)) {
+        app->reload_encoding = false;
         return;
     }
-    if (req->operation == AETHER_MARKDOWN_LOAD) {
+    if (req->operation == AETHER_MARKDOWN_LOAD && !app->reload_encoding) {
         for (int i = 0; i < app->count; ++i) {
             if (!_wcsicmp(req->path, app->tabs[i].note->path)) {
                 add_recent(app, req->path);
@@ -247,7 +286,9 @@ static void request_open(VerseApp *app, Command command)
             return;
         }
     }
-    start_request(app);
+    if (!start_request(app)) {
+        app->reload_encoding = false;
+    }
 }
 
 void handle_files(VerseApp *app, Command command)
@@ -312,6 +353,7 @@ void complete_files(VerseApp *app)
     AetherMarkdownStorageRequest *req = &app->request;
     if (req->result != AETHER_MARKDOWN_DONE) {
         app->saving_all = false;
+        app->reload_encoding = false;
         notify(app, req->result);
         return;
     }
@@ -322,15 +364,32 @@ void complete_files(VerseApp *app)
                (size_t)req->count * sizeof(req->files[0]));
         app->sidebar = true;
     } else if (req->operation == AETHER_MARKDOWN_LOAD) {
-        if (!verse_application_open_result(&app->application, req)) {
+        bool replacing = app->reload_encoding;
+        if (replacing) {
+            if (!verse_application_replace_open_result(
+                    &app->application, app->request_tab, req)) {
+                app->reload_encoding = false;
+                app->saving_all = false;
+                notify(app, AETHER_MARKDOWN_INVALID_TEXT);
+                return;
+            }
+            app->tab = &app->tabs[app->request_tab];
+            draft_discard(app, app->tab);
+            app->tab->note = &app->application.documents[app->request_tab].markdown;
+            app->active = app->request_tab;
+            app->tab->mode = SOURCE_MODE;
+        } else if (!verse_application_open_result(&app->application, req)) {
             app->saving_all = false;
             notify(app, AETHER_MARKDOWN_LIMIT);
             return;
         }
-        app->active = app->count++;
-        app->tab = &app->tabs[app->active];
-        app->tab->note = &app->application.documents[app->active].markdown;
-        app->tab->mode = SOURCE_MODE;
+        if (!replacing) {
+            app->active = app->count++;
+            app->tab = &app->tabs[app->active];
+            app->tab->note = &app->application.documents[app->active].markdown;
+            app->tab->mode = SOURCE_MODE;
+        }
+        app->reload_encoding = false;
         if (!_wcsicmp(app->closed_path, req->path)) {
             app->closed_path[0] = 0;
         }

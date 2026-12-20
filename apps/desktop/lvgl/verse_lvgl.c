@@ -367,6 +367,8 @@ static void dispatch(VerseApp *app, Command action)
         app->refresh = true;
     } else if (action == CLEAR_RECENT) {
         app->recent_count = 0;
+    } else if (action >= ENCODING_ID && action < ENCODING_ID + AETHER_MARKDOWN_ENCODING_COUNT) {
+        handle_files(app, action);
     } else if ((action >= FILE_ID && action < RECENT_ID) ||
                (action >= RECENT_ID) ||
                (action >= OPEN_FILE && action <= SAVE_AS) ||
@@ -427,7 +429,9 @@ static void run(VerseApp *app)
         }
         editor_toolbar_update(app);
         Command action = (Command)InterlockedExchange(&app->command, NONE);
-        if (app->draft_job && (action == QUIT || action == CLOSE_TAB)) {
+        if (app->draft_job && (action == QUIT || action == CLOSE_TAB ||
+                               (action >= ENCODING_ID &&
+                                action < ENCODING_ID + AETHER_MARKDOWN_ENCODING_COUNT))) {
             queue_command(app, action);
             action = NONE;
         }

@@ -12,34 +12,26 @@ static bool markdown(const wchar_t *path)
     return ext && (!_wcsicmp(ext, L".md") || !_wcsicmp(ext, L".markdown"));
 }
 
-static AetherMarkdownStorageResult read_note(HANDLE file, char *out)
+static AetherMarkdownStorageResult read_raw(HANDLE file, unsigned char *out,
+                                             size_t *size)
 {
     BY_HANDLE_FILE_INFORMATION info = {0};
     DWORD count = 0;
     bool ok = GetFileType(file) == FILE_TYPE_DISK &&
               GetFileInformationByHandle(file, &info) &&
               !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
-              ReadFile(file, out, AETHER_MARKDOWN_BYTES, &count, NULL);
-    if (!ok) {
-        return AETHER_MARKDOWN_IO_ERROR;
-    }
-    if (count == AETHER_MARKDOWN_BYTES || info.nFileSizeHigh || info.nFileSizeLow != count) {
-        return AETHER_MARKDOWN_LIMIT;
-    }
-    out[count] = 0;
-    if (memchr(out, 0, count) || !MultiByteToWideChar(
-            CP_UTF8, MB_ERR_INVALID_CHARS, out, -1, NULL, 0)) {
-        return AETHER_MARKDOWN_INVALID_TEXT;
-    }
-    /* Never quietly normalize mixed line endings while editing. */
-    bool crlf = strstr(out, "\r\n") != NULL;
-    for (size_t i = 0; i < count; ++i) {
-        if ((out[i] == '\r' && out[i + 1] != '\n') ||
-            (crlf && out[i] == '\n' && (!i || out[i - 1] != '\r'))) {
-            return AETHER_MARKDOWN_INVALID_TEXT;
-        }
-    }
+              ReadFile(file, out, AETHER_MARKDOWN_DISK_BYTES, &count, NULL);
+    if (!ok) return AETHER_MARKDOWN_IO_ERROR;
+    if (count == AETHER_MARKDOWN_DISK_BYTES || info.nFileSizeHigh ||
+        info.nFileSizeLow != count) return AETHER_MARKDOWN_LIMIT;
+    *size = count;
     return AETHER_MARKDOWN_DONE;
+}
+
+static size_t expected_size(const AetherMarkdownStorageRequest *request)
+{
+    return request->expected_count ? request->expected_count :
+        strlen((const char *)request->expected);
 }
 
 static AetherMarkdownStorageResult list_folder(AetherMarkdownStorageRequest *request)
@@ -84,14 +76,14 @@ static AetherMarkdownStorageResult list_folder(AetherMarkdownStorageRequest *req
     }
     return FindClose(search) ? result : AETHER_MARKDOWN_IO_ERROR;
 }
-static AetherMarkdownStorageResult read_file(const wchar_t *path, char *out)
+static AetherMarkdownStorageResult read_raw_file(const wchar_t *path,
+                                                  unsigned char *out,
+                                                  size_t *size)
 {
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
                               OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-    if (file == INVALID_HANDLE_VALUE) {
-        return AETHER_MARKDOWN_IO_ERROR;
-    }
-    AetherMarkdownStorageResult result = read_note(file, out);
+    if (file == INVALID_HANDLE_VALUE) return AETHER_MARKDOWN_IO_ERROR;
+    AetherMarkdownStorageResult result = read_raw(file, out, size);
     return CloseHandle(file) ? result : AETHER_MARKDOWN_IO_ERROR;
 }
 
@@ -111,9 +103,12 @@ static AetherMarkdownStorageResult rename_file(const AetherMarkdownStorageReques
     if (file == INVALID_HANDLE_VALUE) {
         return AETHER_MARKDOWN_IO_ERROR;
     }
-    char current[AETHER_MARKDOWN_BYTES];
-    AetherMarkdownStorageResult result = read_note(file, current);
-    if (result == AETHER_MARKDOWN_DONE && strcmp(current, request->expected)) {
+    unsigned char current[AETHER_MARKDOWN_DISK_BYTES];
+    size_t current_size = 0;
+    AetherMarkdownStorageResult result = read_raw(file, current, &current_size);
+    size_t expected = expected_size(request);
+    if (result == AETHER_MARKDOWN_DONE &&
+        (current_size != expected || memcmp(current, request->expected, expected))) {
         result = AETHER_MARKDOWN_CONFLICT;
     }
     if (result == AETHER_MARKDOWN_DONE && wcscmp(request->path, dest)) {
@@ -148,19 +143,27 @@ static AetherMarkdownStorageResult publish(AetherMarkdownStorageRequest *request
     if (file == INVALID_HANDLE_VALUE) {
         return AETHER_MARKDOWN_IO_ERROR;
     }
-    DWORD size = (DWORD)strlen(request->bytes);
+    DWORD size = (DWORD)request->byte_count;
     DWORD written = 0;
     bool ok = WriteFile(file, request->bytes, size, &written, NULL) &&
               written == size && FlushFileBuffers(file);
     AetherMarkdownStorageResult result = AETHER_MARKDOWN_IO_ERROR;
     if (CloseHandle(file) && ok) {
         if (request->replace) {
-            char current[AETHER_MARKDOWN_BYTES];
-            if (read_file(request->path, current) != AETHER_MARKDOWN_DONE ||
-                strcmp(current, request->expected)) {
-                result = AETHER_MARKDOWN_CONFLICT;
-            } else if (ReplaceFileW(request->path, temp, NULL, 0, NULL, NULL)) {
-                return AETHER_MARKDOWN_DONE;
+            unsigned char current[AETHER_MARKDOWN_DISK_BYTES];
+            size_t current_size = 0;
+            AetherMarkdownStorageResult read_result = read_raw_file(
+                request->path, current, &current_size);
+            if (read_result != AETHER_MARKDOWN_DONE) {
+                result = read_result;
+            } else {
+                size_t expected = expected_size(request);
+                if (current_size != expected ||
+                    memcmp(current, request->expected, expected)) {
+                    result = AETHER_MARKDOWN_CONFLICT;
+                } else if (ReplaceFileW(request->path, temp, NULL, 0, NULL, NULL)) {
+                    return AETHER_MARKDOWN_DONE;
+                }
             }
         } else if (MoveFileExW(temp, request->path, MOVEFILE_WRITE_THROUGH)) {
             return AETHER_MARKDOWN_DONE;
@@ -185,11 +188,21 @@ AetherMarkdownStorageResult aether_markdown_storage_execute(
     } else if (!markdown(path)) {
         result = AETHER_MARKDOWN_INVALID_TEXT;
     } else if (request->operation == AETHER_MARKDOWN_LOAD) {
-        result = read_file(path, request->bytes);
+        result = read_raw_file(path, (unsigned char *)request->bytes,
+                               &request->byte_count);
+        if (result == AETHER_MARKDOWN_DONE) {
+            result = aether_markdown_decode((const unsigned char *)request->bytes,
+                request->byte_count, request->encoding, request->text,
+                &request->encoding,
+                &request->crlf, &request->bom);
+        }
     } else if (request->operation == AETHER_MARKDOWN_RENAME) {
         result = rename_file(request);
     } else {
-        result = publish(request);
+        result = aether_markdown_encode(request->text, request->encoding,
+            request->crlf, request->bom, request->bytes,
+            sizeof(request->bytes), &request->byte_count);
+        if (result == AETHER_MARKDOWN_DONE) result = publish(request);
     }
     request->result = result;
     return result;

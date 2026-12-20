@@ -22,8 +22,15 @@ typedef struct AetherMarkdownStorageRequest {
     AetherMarkdownStorageOperation operation;
     wchar_t path[AETHER_MARKDOWN_PATH];
     wchar_t destination[AETHER_MARKDOWN_PATH];
-    char bytes[AETHER_MARKDOWN_BYTES];
-    char expected[AETHER_MARKDOWN_BYTES];
+    unsigned char bytes[AETHER_MARKDOWN_DISK_BYTES];
+    unsigned char expected[AETHER_MARKDOWN_DISK_BYTES];
+    char text[AETHER_MARKDOWN_BYTES];
+    char saved_text[AETHER_MARKDOWN_BYTES];
+    size_t byte_count;
+    size_t expected_count;
+    AetherMarkdownEncoding encoding;
+    bool crlf;
+    bool bom;
     wchar_t files[AETHER_MARKDOWN_FILES][AETHER_MARKDOWN_PATH];
     int count;
     bool replace;
@@ -40,5 +47,12 @@ AetherMarkdownStorageResult aether_markdown_document_finish_storage(
 /* Executes one caller-owned request for one selected path; never retains it. */
 AetherMarkdownStorageResult aether_markdown_storage_execute(
     AetherMarkdownStorageRequest *request);
+
+AetherMarkdownStorageResult aether_markdown_decode(
+    const unsigned char *bytes, size_t size, AetherMarkdownEncoding selected,
+    char *text, AetherMarkdownEncoding *encoding, bool *crlf, bool *bom);
+AetherMarkdownStorageResult aether_markdown_encode(
+    const char *text, AetherMarkdownEncoding encoding, bool crlf, bool bom,
+    unsigned char *bytes, size_t capacity, size_t *size);
 
 #endif

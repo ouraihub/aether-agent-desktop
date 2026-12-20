@@ -6,6 +6,15 @@
 
 #define BOM "\xef\xbb\xbf"
 
+const char *aether_markdown_encoding_name(AetherMarkdownEncoding encoding)
+{
+    static const char *const names[AETHER_MARKDOWN_ENCODING_COUNT] = {
+        "UTF-8", "GBK", "GB18030", "Big5", "Shift_JIS", "EUC-JP",
+        "EUC-KR", "Windows-1252", "ISO-8859-1", "UTF-16LE", "UTF-16BE"
+    };
+    return encoding < AETHER_MARKDOWN_ENCODING_COUNT ? names[encoding] : names[AETHER_MARKDOWN_ENCODING_UTF8];
+}
+
 void aether_markdown_document_clear(AetherMarkdownDocument *note)
 {
     for (int i = 0; i <= note->last; ++i) {
@@ -111,11 +120,12 @@ bool aether_markdown_document_start(
         return false;
     }
     aether_markdown_document_clear(note);
-    if (!template_note) {
-        memcpy(note->baseline, source, len + 1);
-    }
     note->bom = strncmp(source, BOM, 3) == 0;
     note->crlf = strstr(source, "\r\n") != NULL;
+    note->encoding = AETHER_MARKDOWN_ENCODING_UTF8;
+    note->saved_encoding = AETHER_MARKDOWN_ENCODING_UTF8;
+    note->saved_crlf = note->crlf;
+    note->saved_bom = note->bom;
     char *out = copy;
     for (const char *p = source + (note->bom ? 3 : 0); *p; ++p) {
         if (*p != '\r' || p[1] != '\n') {
@@ -123,6 +133,9 @@ bool aether_markdown_document_start(
         }
     }
     *out = '\0';
+    if (!template_note) {
+        memcpy(note->baseline, copy, (size_t)(out - copy) + 1);
+    }
     note->history[0].text = copy;
     return true;
 }
@@ -241,46 +254,43 @@ bool aether_markdown_document_step(AetherMarkdownDocument *note, int direction)
 
 bool aether_markdown_document_dirty(const AetherMarkdownDocument *note)
 {
-    if (note->recovered) {
+    if (note->recovered || note->encoding != note->saved_encoding ||
+        note->crlf != note->saved_crlf || note->bom != note->saved_bom) {
         return true;
     }
-    const char *p = note->baseline + (note->bom ? 3 : 0);
-    const char *text = aether_markdown_document_text(note);
-    while (*p) {
-        if (*p == '\r' && p[1] == '\n') {
-            ++p;
-        }
-        if (*text++ != *p++) {
-            return true;
-        }
-    }
-    return *text != 0;
+    return strcmp(aether_markdown_document_text(note), note->baseline) != 0;
 }
 
 bool aether_markdown_document_prepare_save(
     const AetherMarkdownDocument *note, AetherMarkdownStorageRequest *request)
 {
     request->operation = AETHER_MARKDOWN_SAVE;
+    request->encoding = note->encoding;
+    request->crlf = note->crlf;
+    request->bom = note->bom;
     request->replace = note->path[0] && !wcscmp(note->path, request->path);
     if (request->replace) {
-        memcpy(request->expected, note->baseline, strlen(note->baseline) + 1);
+        request->expected_count = note->disk_size;
+        memcpy(request->expected, note->disk_baseline, note->disk_size);
     }
     size_t count = 0;
-    if (note->bom) {
+    if (note->bom && note->encoding == AETHER_MARKDOWN_ENCODING_UTF8) {
         memcpy(request->bytes, BOM, 3);
         count = 3;
     }
     for (const char *p = aether_markdown_document_text(note); *p; ++p) {
         bool cr = note->crlf && *p == '\n';
-        if (count + (cr ? 2u : 1u) >= AETHER_MARKDOWN_BYTES) {
+        if (count + (cr ? 2u : 1u) >= AETHER_MARKDOWN_DISK_BYTES) {
             return false;
         }
-        if (cr) {
-            request->bytes[count++] = '\r';
-        }
-        request->bytes[count++] = *p;
+        if (cr) request->bytes[count++] = '\r';
+        request->bytes[count++] = (unsigned char)*p;
     }
     request->bytes[count] = 0;
+    request->byte_count = count;
+    memcpy(request->text, aether_markdown_document_text(note),
+           strlen(aether_markdown_document_text(note)) + 1);
+    memcpy(request->saved_text, request->text, strlen(request->text) + 1);
     return true;
 }
 
@@ -322,11 +332,22 @@ AetherMarkdownStorageResult aether_markdown_document_finish_storage(
         return AETHER_MARKDOWN_DONE;
     }
     if (request->operation == AETHER_MARKDOWN_LOAD) {
-        if (!aether_markdown_document_start(note, request->bytes, false)) {
+        if (!aether_markdown_document_start(note, request->text, false)) {
             return AETHER_MARKDOWN_LIMIT;
         }
+        note->encoding = note->saved_encoding = request->encoding;
+        note->crlf = note->saved_crlf = request->crlf;
+        note->bom = note->saved_bom = request->bom;
+        note->disk_size = request->byte_count;
+        memcpy(note->disk_baseline, request->bytes, request->byte_count);
     } else {
-        memcpy(note->baseline, request->bytes, strlen(request->bytes) + 1);
+        memcpy(note->baseline, request->saved_text,
+               strlen(request->saved_text) + 1);
+        note->encoding = note->saved_encoding = request->encoding;
+        note->crlf = note->saved_crlf = request->crlf;
+        note->bom = note->saved_bom = request->bom;
+        note->disk_size = request->byte_count;
+        memcpy(note->disk_baseline, request->bytes, request->byte_count);
         note->recovered = false;
     }
     memcpy(note->path, request->path, sizeof(note->path));

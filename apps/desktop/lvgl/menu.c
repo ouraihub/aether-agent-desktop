@@ -40,11 +40,16 @@ static void activate(lv_obj_t *row, const VerseTheme *theme, bool enabled)
 
 static bool available(const VerseApp *app, Command action)
 {
+    if (action >= ENCODING_ID && action < ENCODING_ID + AETHER_MARKDOWN_ENCODING_COUNT) {
+        return app->tab && app->tab->note->path[0];
+    }
     switch (action) {
         case INSERT_TABLE: return app->tab && !app->read_only;
-        case UNAVAILABLE: case REOPEN_ENCODING: case EXPORT_FILE:
+        case UNAVAILABLE: case EXPORT_FILE:
         case COPY_AS: case SELECT_MENU: return false;
         case NEW_WINDOW: return true;
+        case REOPEN_ENCODING:
+            return app->tab && app->tab->note->path[0];
         case VERSION_HISTORY: case IMPORT_FILE:
             return app->tab != NULL;
         case PRINT_FILE: return app->tab && app->tab->note->path[0];
@@ -211,6 +216,7 @@ static const MenuItem *submenu_catalog(Command kind, int *count)
         case DELETE_SELECTION: *count = ITEM_COUNT(delete_items); return delete_items;
         case LINE_ENDING: *count = ITEM_COUNT(line_ending_items); return line_ending_items;
         case TABLE_MENU: *count = ITEM_COUNT(table_items); return table_items;
+        case REOPEN_ENCODING: *count = AETHER_MARKDOWN_ENCODING_COUNT; return NULL;
         default: *count = 0; return NULL;
     }
 }
@@ -243,6 +249,9 @@ static void fill_submenu(VerseApp *app, Command kind, const MenuItem *items,
         char label[AETHER_MARKDOWN_PATH * 4];
         MenuItem item = items ? items[i] : kind == RECENT_MENU ?
             recent_item(app, i, label, sizeof(label)) :
+            kind == REOPEN_ENCODING ?
+            (MenuItem){(Command)(ENCODING_ID + i),
+                       aether_markdown_encoding_name((AetherMarkdownEncoding)i), NULL} :
             (MenuItem){(Command)(CODE_ID + i), verse_code_name(i), NULL};
         if (!item.name) {
             separator(app->submenu, width, y, &app->theme);
@@ -251,8 +260,11 @@ static void fill_submenu(VerseApp *app, Command kind, const MenuItem *items,
         }
         bool enabled = table ? table_available(app, item.action,
             in_table ? &cell : NULL, has_body) : available(app, item.action);
-        menu_row(app, app->submenu, &item, width, y, kind == NONE && i == app->code,
-                 enabled);
+        bool checked = kind == NONE && i == app->code;
+        if (kind == REOPEN_ENCODING && app->tab) {
+            checked = item.action == ENCODING_ID + app->tab->note->encoding;
+        }
+        menu_row(app, app->submenu, &item, width, y, checked, enabled);
         y += px(app, MENU_ROW);
     }
     if (kind == RECENT_MENU) {
@@ -380,13 +392,14 @@ static void open_category(lv_event_t *event)
                  app->tab->mode == SPLIT_MODE)));
             MenuItem item = items[i];
             if (action == RECENT_MENU || action == EXPORT_FILE ||
-                action == TABLE_MENU) {
+                action == TABLE_MENU || action == REOPEN_ENCODING) {
                 item.action = NONE;
             }
             lv_obj_t *entry = menu_item(app, box, &item, width, y, checked);
             if (action == RECENT_MENU || action == EXPORT_FILE ||
                 action == COPY_AS || action == SELECT_MENU || action == TABLE_MENU ||
-                action == DELETE_SELECTION || action == LINE_ENDING) {
+                action == DELETE_SELECTION || action == LINE_ENDING ||
+                action == REOPEN_ENCODING) {
                 void *kind = (void *)(uintptr_t)action;
                 lv_obj_add_event_cb(entry, open_submenu, LV_EVENT_HOVER_OVER, kind);
                 lv_obj_add_event_cb(entry, open_submenu, LV_EVENT_CLICKED, kind);

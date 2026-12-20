@@ -7,6 +7,7 @@
 #include <wchar.h>
 
 #define AETHER_MARKDOWN_BYTES 16384
+#define AETHER_MARKDOWN_DISK_BYTES (AETHER_MARKDOWN_BYTES * 4)
 #define AETHER_MARKDOWN_PATH 260
 #define AETHER_MARKDOWN_HISTORY 32
 #define AETHER_MARKDOWN_FILES 64
@@ -16,15 +17,35 @@ typedef struct AetherMarkdownRevision {
     int32_t cursor;
     int32_t anchor;
 } AetherMarkdownRevision;
+typedef enum AetherMarkdownEncoding {
+    AETHER_MARKDOWN_ENCODING_UTF8,
+    AETHER_MARKDOWN_ENCODING_GBK,
+    AETHER_MARKDOWN_ENCODING_GB18030,
+    AETHER_MARKDOWN_ENCODING_BIG5,
+    AETHER_MARKDOWN_ENCODING_SHIFT_JIS,
+    AETHER_MARKDOWN_ENCODING_EUC_JP,
+    AETHER_MARKDOWN_ENCODING_EUC_KR,
+    AETHER_MARKDOWN_ENCODING_WINDOWS_1252,
+    AETHER_MARKDOWN_ENCODING_ISO_8859_1,
+    AETHER_MARKDOWN_ENCODING_UTF16_LE,
+    AETHER_MARKDOWN_ENCODING_UTF16_BE,
+    AETHER_MARKDOWN_ENCODING_COUNT
+} AetherMarkdownEncoding;
 
 typedef struct AetherMarkdownDocument {
     wchar_t path[AETHER_MARKDOWN_PATH];
     char baseline[AETHER_MARKDOWN_BYTES];
+    unsigned char disk_baseline[AETHER_MARKDOWN_DISK_BYTES];
+    size_t disk_size;
+    AetherMarkdownEncoding encoding;
+    AetherMarkdownEncoding saved_encoding;
     AetherMarkdownRevision history[AETHER_MARKDOWN_HISTORY];
     int index;
     int last;
     bool crlf;
     bool bom;
+    bool saved_crlf;
+    bool saved_bom;
     uint64_t change;
     bool recovered;
 } AetherMarkdownDocument;
@@ -46,6 +67,7 @@ bool aether_markdown_document_dirty(
 size_t aether_markdown_document_offset(const char *text, int32_t position);
 int32_t aether_markdown_document_length(const char *text);
 uint32_t aether_markdown_document_word_count(const char *text);
+const char *aether_markdown_encoding_name(AetherMarkdownEncoding encoding);
 bool aether_markdown_document_find(
     const AetherMarkdownDocument *document, const char *query,
     int32_t from, bool forward, int32_t *start, int32_t *end);

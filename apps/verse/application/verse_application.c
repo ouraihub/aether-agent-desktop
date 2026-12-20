@@ -112,6 +112,26 @@ VerseApplicationDocument *verse_application_active(
     return &application->documents[application->active];
 }
 
+static bool open_document_result(
+    VerseApplicationDocument *document,
+    const AetherMarkdownStorageRequest *request)
+{
+    if (request->result != AETHER_MARKDOWN_DONE ||
+        request->operation != AETHER_MARKDOWN_LOAD) {
+        return false;
+    }
+    AetherMarkdownStorageResult result =
+        aether_markdown_document_finish_storage(&document->markdown, request);
+    if (result != AETHER_MARKDOWN_DONE) {
+        return false;
+    }
+    if (!set_title(document)) {
+        aether_markdown_document_clear(&document->markdown);
+        return false;
+    }
+    return true;
+}
+
 bool verse_application_open_result(
     VerseApplication *application,
     const AetherMarkdownStorageRequest *request)
@@ -124,17 +144,29 @@ bool verse_application_open_result(
     }
     VerseApplicationDocument *document =
         &application->documents[application->count];
-    if (!aether_markdown_document_start(
-            &document->markdown, request->bytes, false)) {
-        return false;
-    }
-    memcpy(document->markdown.path, request->path,
-           sizeof(document->markdown.path));
-    if (!set_title(document)) {
-        aether_markdown_document_clear(&document->markdown);
+    if (!open_document_result(document, request)) {
         return false;
     }
     application->active = application->count++;
+    return true;
+}
+
+bool verse_application_replace_open_result(
+    VerseApplication *application, int index,
+    const AetherMarkdownStorageRequest *request)
+{
+    if (!application || !request || index < 0 || index >= application->count ||
+        request->operation != AETHER_MARKDOWN_LOAD ||
+        request->result != AETHER_MARKDOWN_DONE) {
+        return false;
+    }
+    VerseApplicationDocument staged = {0};
+    if (!open_document_result(&staged, request)) {
+        return false;
+    }
+    aether_markdown_document_clear(&application->documents[index].markdown);
+    application->documents[index] = staged;
+    application->active = index;
     return true;
 }
 

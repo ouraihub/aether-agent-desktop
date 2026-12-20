@@ -51,6 +51,7 @@ typedef enum Command {
     REOPEN_ENCODING, IMPORT_FILE, EXPORT_FILE, EXPORT_MARKDOWN, EXPORT_HTML,
     EXPORT_TEXT, PRINT_FILE, PREFERENCES,
     UNAVAILABLE, CLEAR_RECENT, COMMIT_TOOLBAR_DIALOG,
+    ENCODING_ID = 1500,
     UI_ID = 1000, CODE_ID = 1100, TAB_ID = 1200, FILE_ID = 1300, RECENT_ID = 1400
 } Command;
 
@@ -84,10 +85,11 @@ typedef struct VerseApp {
     Tab *tab;
     wchar_t recent[RECENT_COUNT][AETHER_MARKDOWN_PATH], closed_path[AETHER_MARKDOWN_PATH];
     int recent_count, request_tab, save_next;
-    bool saving_all;
+    bool saving_all, reload_encoding;
     AetherMarkdownStorageRequest folder, request;
     HANDLE worker;
     lv_obj_t *screen, *paper, *document, *editor, *status, *stats, *marker, *side;
+    lv_obj_t *encoding_status;
     lv_obj_t *format, *editor_tools, *paragraph_popup, *tooltip;
     lv_obj_t *tooltip_owner;
     lv_obj_t *menu_row, *flyout, *submenu, *submenu_row;

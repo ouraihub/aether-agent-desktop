@@ -144,6 +144,10 @@ void update_status(VerseApp *app)
                       note->path[0] ? "已保存" : "未保存");
     lv_label_set_text_fmt(app->stats, "%u 词  约 %u 分钟读完",
                           (unsigned)words, (unsigned)minutes);
+    if (app->encoding_status) {
+        lv_label_set_text(app->encoding_status,
+            aether_markdown_encoding_name(note->encoding));
+    }
 }
 
 static void top_icon(lv_obj_t *button, const char *name, uint32_t color,
@@ -403,7 +407,7 @@ void show_shell(VerseApp *app)
     app->link_dialog = app->link_address = app->link_text = app->link_title = NULL;
     app->formula_dialog = app->formula_input = NULL;
     app->table_toolbar = NULL;
-    app->status = app->stats = NULL;
+    app->status = app->stats = app->encoding_status = NULL;
     app->menu_row = app->flyout = app->submenu = app->submenu_row = NULL;
     app->dragging = false;
     app->goal_x = -1;
@@ -442,9 +446,10 @@ void show_shell(VerseApp *app)
         lv_obj_t *format = shell_label(foot, app->tab->note->crlf ? "CRLF" : "LF",
                                  app->store.fonts.caption, t->muted);
         lv_obj_align(format, LV_ALIGN_RIGHT_MID, -174, 0);
-        lv_obj_t *encoding = shell_label(foot, "UTF-8", app->store.fonts.caption,
-                                   t->muted);
-        lv_obj_align(encoding, LV_ALIGN_RIGHT_MID, -118, 0);
+        app->encoding_status = shell_label(foot,
+            aether_markdown_encoding_name(app->tab->note->encoding),
+            app->store.fonts.caption, t->muted);
+        lv_obj_align(app->encoding_status, LV_ALIGN_RIGHT_MID, -118, 0);
         lv_obj_t *divider = shell_panel(foot, 1, 16);
         shell_fill(divider, t->line, 0);
         lv_obj_align(divider, LV_ALIGN_RIGHT_MID, -92, 0);

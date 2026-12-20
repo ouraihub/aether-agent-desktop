@@ -39,7 +39,8 @@ static int save_snapshot(void)
     CHECK(aether_markdown_document_prepare_save(&document, &request));
     CHECK(request.operation == AETHER_MARKDOWN_SAVE);
     CHECK(!request.replace);
-    CHECK(strcmp(request.bytes, "# 标题\r\n正文已改") == 0);
+    CHECK(request.byte_count == sizeof("# 标题\r\n正文已改") - 1 &&
+          !memcmp(request.bytes, "# 标题\r\n正文已改", request.byte_count));
     request.result = AETHER_MARKDOWN_DONE;
     CHECK(aether_markdown_document_finish_storage(&document, &request) ==
           AETHER_MARKDOWN_DONE);

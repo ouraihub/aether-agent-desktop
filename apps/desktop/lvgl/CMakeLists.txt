@@ -36,7 +36,8 @@ if(BUILD_TESTING)
     add_executable(verse_palettes ${PROJECT_SOURCE_DIR}/tests/e2e/verse_palettes.c
         palettes.c)
     target_include_directories(verse_palettes PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+        ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}
+        ${PROJECT_SOURCE_DIR}/include)
     target_link_libraries(verse_palettes PRIVATE aether_lvgl)
     target_compile_options(verse_palettes PRIVATE /W4 /WX /utf-8)
     set_target_properties(verse_palettes PROPERTIES

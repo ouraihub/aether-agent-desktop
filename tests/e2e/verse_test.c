@@ -29,7 +29,7 @@ static int history(void)
     CHECK(!aether_markdown_document_replace(&note, 0, 10, ""));
     AetherMarkdownStorageRequest restored = {0};
     CHECK(aether_markdown_document_prepare_save(&note, &restored));
-    CHECK(!strcmp(restored.bytes, "甲乙\r\n\r\n中间\r\n丙丁"));
+    CHECK(!memcmp(restored.bytes, "甲乙\r\n\r\n中间\r\n丙丁", restored.byte_count));
     CHECK(!aether_markdown_document_dirty(&note));
     CHECK(aether_markdown_document_step(&note, 1));
     CHECK(!strcmp(aether_markdown_document_text(&note), "甲替换丁"));
@@ -66,7 +66,7 @@ static int roundtrip(const wchar_t *dir)
     CHECK(aether_markdown_document_start(&first, "\xef\xbb\xbf# 春天\r\n", false));
     CHECK(aether_markdown_document_edit(&first, "# 雨声\n", 5));
     CHECK(aether_markdown_document_prepare_save(&first, &request));
-    CHECK(!strcmp(request.bytes, "\xef\xbb\xbf# 雨声\r\n"));
+    CHECK(!memcmp(request.bytes, "\xef\xbb\xbf# 雨声\r\n", request.byte_count));
     aether_markdown_storage_execute(&request);
     CHECK(aether_markdown_document_finish_storage(&first, &request) == AETHER_MARKDOWN_DONE);
     CHECK(!aether_markdown_document_dirty(&first));
@@ -93,12 +93,14 @@ static int roundtrip(const wchar_t *dir)
     request.operation = AETHER_MARKDOWN_LOAD;
     aether_markdown_storage_execute(&request);
     CHECK(request.result == AETHER_MARKDOWN_DONE);
-    CHECK(!strcmp(request.bytes, "\xef\xbb\xbf本地版本"));
+    CHECK(request.byte_count == sizeof("\xef\xbb\xbf本地版本") - 1 &&
+          !memcmp(request.bytes, "\xef\xbb\xbf本地版本", request.byte_count));
     CHECK(DeleteFileW(first.path));
     memcpy(request.path, other.path, sizeof(other.path));
     aether_markdown_storage_execute(&request);
     CHECK(request.result == AETHER_MARKDOWN_DONE);
-    CHECK(!strcmp(request.bytes, "\xef\xbb\xbf外部版本"));
+    CHECK(request.byte_count == sizeof("\xef\xbb\xbf外部版本") - 1 &&
+          !memcmp(request.bytes, "\xef\xbb\xbf外部版本", request.byte_count));
     CHECK(DeleteFileW(other.path));
     aether_markdown_document_clear(&first);
     aether_markdown_document_clear(&other);
@@ -119,6 +121,7 @@ static int rename_note(const wchar_t *dir)
     CHECK(aether_markdown_document_edit(&note, "修改未保存", 5));
     req.operation = AETHER_MARKDOWN_RENAME;
     memcpy(req.expected, "外部版本", sizeof("外部版本"));
+    req.expected_count = strlen("外部版本");
     aether_markdown_storage_execute(&req);
     CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_CONFLICT);
     CHECK(GetFileAttributesW(req.path) != INVALID_FILE_ATTRIBUTES);
@@ -131,11 +134,14 @@ static int rename_note(const wchar_t *dir)
     memcpy(dest, req.destination, sizeof(dest));
     memcpy(req.destination, other.path, sizeof(req.destination));
     memcpy(req.expected, "原文", sizeof("原文"));
+    req.expected_count = strlen("原文");
     aether_markdown_storage_execute(&req);
     CHECK(aether_markdown_document_finish_storage(&note, &req) == AETHER_MARKDOWN_CONFLICT);
     other.operation = AETHER_MARKDOWN_LOAD;
     aether_markdown_storage_execute(&other);
-    CHECK(other.result == AETHER_MARKDOWN_DONE && !strcmp(other.bytes, "修改未保存"));
+    CHECK(other.result == AETHER_MARKDOWN_DONE &&
+          other.byte_count == sizeof("修改未保存") - 1 &&
+          !memcmp(other.bytes, "修改未保存", other.byte_count));
     CHECK(DeleteFileW(other.path));
 
     CHECK(swprintf_s(req.destination, AETHER_MARKDOWN_PATH, L"%ls\\..\\越界.md", dir) > 0);
@@ -150,7 +156,9 @@ static int rename_note(const wchar_t *dir)
     memcpy(req.path, note.path, sizeof(req.path));
     req.operation = AETHER_MARKDOWN_LOAD;
     aether_markdown_storage_execute(&req);
-    CHECK(req.result == AETHER_MARKDOWN_DONE && !strcmp(req.bytes, "原文"));
+    CHECK(req.result == AETHER_MARKDOWN_DONE &&
+          req.byte_count == sizeof("原文") - 1 &&
+          !memcmp(req.bytes, "原文", req.byte_count));
     CHECK(DeleteFileW(note.path));
     aether_markdown_document_clear(&note);
     return 0;
@@ -173,7 +181,8 @@ static int recovery(const wchar_t *dir)
     AetherMarkdownStorageRequest original = {0};
     CHECK(_snwprintf_s(original.path, AETHER_MARKDOWN_PATH, _TRUNCATE, L"%ls\\原文.md", dir) > 0);
     original.operation = AETHER_MARKDOWN_SAVE;
-    memcpy(original.bytes, "disk", sizeof("disk"));
+    memcpy(original.text, "disk", sizeof("disk"));
+    original.encoding = AETHER_MARKDOWN_ENCODING_UTF8;
     aether_markdown_storage_execute(&original);
     CHECK(original.result == AETHER_MARKDOWN_DONE);
     CHECK(recovery_write(original.path, NULL, "雨\n\U00020000", 3) == RECOVERY_DONE);
@@ -192,7 +201,9 @@ static int recovery(const wchar_t *dir)
     CHECK(recovery_remove(original.path, NULL) == RECOVERY_NOT_FOUND);
     original.operation = AETHER_MARKDOWN_LOAD;
     aether_markdown_storage_execute(&original);
-    CHECK(original.result == AETHER_MARKDOWN_DONE && !strcmp(original.bytes, "disk"));
+    CHECK(original.result == AETHER_MARKDOWN_DONE &&
+          original.byte_count == sizeof("disk") - 1 &&
+          !memcmp(original.bytes, "disk", original.byte_count));
     CHECK(DeleteFileW(original.path));
 
     const wchar_t *key = L"..\\会话:1/草稿";

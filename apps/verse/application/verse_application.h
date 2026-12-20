@@ -32,6 +32,9 @@ void verse_application_close(
 bool verse_application_open_result(
     VerseApplication *application,
     const AetherMarkdownStorageRequest *request);
+bool verse_application_replace_open_result(
+    VerseApplication *application, int index,
+    const AetherMarkdownStorageRequest *request);
 bool verse_application_edit(
     VerseApplication *application, const char *text, int32_t cursor);
 bool verse_application_replace(
