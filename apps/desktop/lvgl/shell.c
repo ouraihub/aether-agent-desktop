@@ -1,6 +1,7 @@
 #include "shell.h"
 #include "icons.h"
 #include <wchar.h>
+#include <lvgl/font/lv_tiny_ttf.h>
 
 lv_obj_t *shell_panel(lv_obj_t *parent, int32_t width, int32_t height)
 {
@@ -35,10 +36,71 @@ lv_obj_t *shell_label(lv_obj_t *parent, const char *text,
     lv_obj_t *obj = lv_label_create(parent);
     lv_obj_set_style_text_font(obj, font, 0);
     lv_obj_set_style_text_color(obj, lv_color_hex(color), 0);
+    lv_obj_set_event_bubble(obj, true);
     lv_label_set_text(obj, text);
     lv_obj_center(obj);
     return obj;
 }
+
+static void tooltip_clear(VerseApp *app)
+{
+    if (app->tooltip) {
+        lv_obj_delete(app->tooltip);
+        app->tooltip = NULL;
+    }
+    app->tooltip_owner = NULL;
+}
+
+static void tooltip_leave(lv_event_t *event)
+{
+    lv_obj_t *obj = lv_event_get_current_target(event);
+    VerseApp *app = lv_obj_get_user_data(lv_obj_get_screen(obj));
+    if (app->tooltip_owner == obj) {
+        tooltip_clear(app);
+    }
+}
+
+static void tooltip_enter(lv_event_t *event)
+{
+    lv_obj_t *obj = lv_event_get_current_target(event);
+    VerseApp *app = lv_obj_get_user_data(lv_obj_get_screen(obj));
+    const char *text = lv_event_get_user_data(event);
+    lv_area_t bounds;
+    lv_point_t text_size;
+    const lv_font_t *font = app->store.fonts.ui;
+    lv_text_get_size(&text_size, text, font, 0, 0, LV_COORD_MAX,
+                     LV_TEXT_FLAG_NONE);
+    int32_t width = LV_CLAMP(42, text_size.x + 20, 180);
+    tooltip_clear(app);
+    app->tooltip_owner = obj;
+    lv_obj_get_coords(obj, &bounds);
+    app->tooltip = shell_panel(app->screen, width, 26);
+    lv_obj_set_clickable(app->tooltip, false);
+    shell_fill(app->tooltip, app->theme.raised, 8);
+    shell_lift(app->tooltip, &app->theme, 10);
+    lv_obj_set_pos(app->tooltip,
+                   LV_CLAMP(4, (bounds.x1 + bounds.x2 - width) / 2,
+                            app->width - width - 4),
+                   bounds.y1 >= 32 ? bounds.y1 - 30 : bounds.y2 + 5);
+    lv_obj_move_foreground(app->tooltip);
+    lv_obj_t *label = shell_label(app->tooltip, text, app->store.fonts.ui,
+                                  app->theme.ink);
+    lv_obj_set_width(label, width - 12);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+}
+
+void shell_tooltip(lv_obj_t *obj, const char *text)
+{
+    if (!obj || !text || !text[0]) {
+        return;
+    }
+    lv_obj_add_event_cb(obj, tooltip_enter, LV_EVENT_HOVER_OVER,
+                        (void *)text);
+    lv_obj_add_event_cb(obj, tooltip_leave, LV_EVENT_HOVER_LEAVE, NULL);
+}
+
+
 
 static void click(lv_event_t *event)
 {
@@ -93,12 +155,29 @@ static void top_icon(lv_obj_t *button, const char *name, uint32_t color,
     }
 }
 
+static const char *top_tooltip(Command action)
+{
+    switch (action) {
+        case MENU: return "主菜单";
+        case OPEN_DIR: return "文件";
+        case FIND: return "搜索";
+        case OPEN_WINDOW: return "反向链接";
+        case TOGGLE_SIDE: return "显示/隐藏侧边栏";
+        case NEW_NOTE: return "新建文档";
+        case TOGGLE_SOURCE: return "源代码模式";
+        case TOGGLE_SPLIT: return "分栏预览";
+        case COLORS: return "更多";
+        default: return "工具";
+    }
+}
+
 static void top_action(VerseApp *app, lv_obj_t *bar, Command action,
                        const char *icon, int x, bool active, bool enabled)
 {
     lv_obj_t *button = shell_button(bar, action, 30, 30);
     lv_obj_set_pos(button, x, 8);
     lv_obj_set_disabled(button, !enabled);
+    shell_tooltip(button, top_tooltip(action));
     if (active) {
         shell_fill(button, app->theme.accent_soft, 7);
         lv_obj_set_style_border_width(button, 1, 0);
@@ -317,6 +396,7 @@ void show_shell(VerseApp *app)
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_user_data(screen, app);
     app->editor = app->document = app->paper = app->side = NULL;
+    app->tooltip = NULL;
     app->editor_tools = app->paragraph_popup = NULL;
     app->find_bar = app->find_input = NULL;
     app->dialog_overlay = NULL;

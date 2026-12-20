@@ -165,6 +165,20 @@ void editor_toolbar(VerseApp *app, lv_obj_t *parent, int32_t available)
         lv_obj_set_click_focusable(button, false);
         lv_obj_set_pos(button, left, dpi ? pixels(4, dpi) : 4);
         lv_obj_set_user_data(button, (void *)(uintptr_t)item->action);
+        static const char *const tips[] = {
+            [UNDO] = "撤销", [REDO] = "重做", [PARAGRAPH] = "段落",
+            [BOLD] = "加粗", [ITALIC] = "斜体", [UNDERLINE] = "下划线",
+            [STRIKE] = "删除线", [INLINE_CODE] = "行内代码",
+            [HIGHLIGHT] = "高亮", [BULLET] = "无序列表",
+            [NUMBERED] = "有序列表", [TASK_LIST] = "任务列表",
+            [QUOTE] = "引用", [LINK] = "插入链接", [IMAGE] = "插入图片",
+            [INSERT_TABLE] = "插入表格", [CODE_BLOCK] = "代码块",
+            [FORMULA_BLOCK] = "公式块", [MERMAID_BLOCK] = "插入图表",
+            [HORIZONTAL_RULE] = "水平分割线"
+        };
+        const char *tip = item->action < sizeof(tips) / sizeof(tips[0]) &&
+                          tips[item->action] ? tips[item->action] : "工具";
+        shell_tooltip(button, tip);
         const char *name = item->icon ? item->icon : inline_format_icon(item->action);
         lv_obj_t *icon = verse_icon(button, name, app->theme.soft);
         if (paragraph) {

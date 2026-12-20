@@ -7,6 +7,7 @@
 #include "markdown.h"
 #include "paper.h"
 #include "table_view.h"
+#include "icons.h"
 
 #define VERSE_SOURCE_MAX (AETHER_MARKDOWN_BYTES - 1U)
 
@@ -224,7 +225,19 @@ static bool list_prefix(const char *line, uint32_t length, uint32_t *prefix,
     return false;
 }
 
-static void add_list_item(lv_obj_t *document, const char *line, uint32_t length,
+static uint32_t scalar_offset(const char *source, const char *value)
+{
+    uint32_t result = 0;
+    for (const char *p = source; p < value; ++p) {
+        if ((*p & 0xc0) != 0x80) {
+            ++result;
+        }
+    }
+    return result;
+}
+
+static void add_list_item(lv_obj_t *document, const char *source,
+                          const char *line, uint32_t length,
                           uint32_t number, const VerseTheme *theme,
                           const VerseFonts *fonts)
 {
@@ -243,23 +256,54 @@ static void add_list_item(lv_obj_t *document, const char *line, uint32_t length,
     lv_obj_set_style_pad_left(row, 6, 0);
     lv_obj_set_style_pad_right(row, 0, 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_column(row, 8, 0);
-    lv_obj_t *bullet_label = lv_label_create(row);
-    if (ordered) {
-        lv_label_set_text_fmt(bullet_label, "%u.", (unsigned)number);
-    } else if (length >= prefix + 4 && line[prefix] == '[' &&
-               line[prefix + 2] == ']' && line[prefix + 3] == ' ') {
-        lv_label_set_text(bullet_label, line[prefix + 1] == ' ' ? "□" : "✓");
+    bool task = !ordered && length >= prefix + 4 && line[prefix] == '[' &&
+                (line[prefix + 1] == ' ' || line[prefix + 1] == 'x' ||
+                 line[prefix + 1] == 'X') && line[prefix + 2] == ']' &&
+                line[prefix + 3] == ' ';
+    if (task) {
+        lv_obj_t *checkbox = lv_obj_create(row);
+        lv_obj_remove_style_all(checkbox);
+        lv_obj_set_size(checkbox, 17, 17);
+        lv_obj_set_clickable(checkbox, true);
+        lv_obj_set_user_flag(checkbox, 0, true);
+        lv_obj_set_style_radius(checkbox, 5, 0);
+        lv_obj_set_style_border_width(checkbox, 1, 0);
+        bool checked = line[prefix + 1] == 'x' || line[prefix + 1] == 'X';
+        lv_obj_set_style_border_color(checkbox, lv_color_hex(
+            checked ? theme->accent : theme->muted), 0);
+        lv_obj_set_style_bg_opa(checkbox, checked ? LV_OPA_COVER : LV_OPA_TRANSP,
+                                0);
+        lv_obj_set_style_bg_color(checkbox, lv_color_hex(theme->accent), 0);
+        lv_obj_set_user_data(checkbox, (void *)(intptr_t)(
+            scalar_offset(source, line) + prefix + 1));
+        lv_obj_add_event_cb(checkbox, paper_task_checkbox, LV_EVENT_CLICKED,
+                            NULL);
+        if (checked) {
+            lv_obj_t *check = verse_icon(checkbox, "check", theme->paper);
+            if (check) {
+                lv_obj_set_size(check, 14, 14);
+                lv_obj_set_clickable(check, false);
+                lv_obj_center(check);
+            }
+        }
         prefix += 4;
     } else {
-        lv_label_set_text(bullet_label, "•");
+        lv_obj_t *bullet_label = lv_label_create(row);
+        if (ordered) {
+            lv_label_set_text_fmt(bullet_label, "%u.", (unsigned)number);
+        } else {
+            lv_label_set_text(bullet_label, "•");
+        }
+        lv_obj_set_width(bullet_label, ordered ? 22 : 11);
+        lv_obj_set_style_text_font(bullet_label, fonts->body, 0);
+        lv_obj_set_style_text_color(bullet_label, lv_color_hex(theme->accent), 0);
     }
-    lv_obj_set_width(bullet_label, ordered ? 22 : prefix > 2 ? 18 : 11);
-    lv_obj_set_style_text_font(bullet_label, fonts->body, 0);
-    lv_obj_set_style_text_color(bullet_label, lv_color_hex(theme->accent), 0);
     verse_inline(row, line + prefix, length - prefix,
-               fonts->body, fonts->bold,
-               theme->ink, theme, fonts->code);
+                 fonts->body, fonts->bold,
+                 theme->ink, theme, fonts->code);
     lv_obj_set_flex_grow(lv_obj_get_child(row, -1), 1);
 }
 
@@ -364,7 +408,7 @@ void verse_markdown_render(lv_obj_t *document, const char *source,
                                  &list_ordered) || list_ordered != ordered) {
                     break;
                 }
-                add_list_item(document, list_line, list_length, number,
+                add_list_item(document, source, list_line, list_length, number,
                               theme, fonts);
                 number++;
                 list_line = list_next;

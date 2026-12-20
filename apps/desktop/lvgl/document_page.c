@@ -26,7 +26,11 @@ static void format_bar(VerseApp *app)
             shell_fill(rule, app->theme.line, 0);
             x += separator;
         }
+        static const char *const tips[] = {"加粗", "斜体", "下划线", "删除线",
+                                           "行内代码", "高亮", "插入链接",
+                                           "内联公式", "删除样式"};
         lv_obj_t *item = shell_button(bar, items[i], button, 30);
+        shell_tooltip(item, tips[i]);
         lv_obj_set_click_focusable(item, false);
         lv_obj_set_pos(item, x, 5);
         (void)verse_icon(item, inline_format_icon(items[i]), app->theme.soft);

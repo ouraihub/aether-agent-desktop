@@ -9,6 +9,31 @@ static VerseApp *owner(lv_obj_t *group)
 {
     return lv_obj_get_user_data(lv_obj_get_screen(group));
 }
+
+void paper_toggle_task(VerseApp *app, lv_obj_t *checkbox)
+{
+    if (!app || !app->tab || app->read_only || !checkbox) {
+        return;
+    }
+    int32_t position = (int32_t)(intptr_t)lv_obj_get_user_data(checkbox);
+    AetherMarkdownDocument *note = app->tab->note;
+    const char *text = aether_markdown_document_text(note);
+    int32_t length = aether_markdown_document_length(text);
+    if (position < 0 || position >= length) {
+        return;
+    }
+    char value[2] = {text[aether_markdown_document_offset(text, position)] == ' '
+        ? 'x' : ' ', '\0'};
+    if (aether_markdown_document_replace(note, position, position + 1, value)) {
+        app->refresh = true;
+    }
+}
+
+void paper_task_checkbox(lv_event_t *event)
+{
+    lv_obj_t *checkbox = lv_event_get_current_target(event);
+    paper_toggle_task(owner(checkbox), checkbox);
+}
 static bool caret_enabled(const VerseApp *app)
 {
     if (!app || !app->document || app->editor || app->read_only ||

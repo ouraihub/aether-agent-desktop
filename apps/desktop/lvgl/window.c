@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "paper.h"
 #include <imm.h>
 #include <lvgl/drivers/windows/lv_windows_input.h>
 #include <lvgl/indev/lv_indev.h>
@@ -58,8 +59,7 @@ static bool input_caret(VerseApp *app, lv_area_t *caret)
 
 static bool ime_rect(HWND window, const lv_area_t *area, RECT *client)
 {
-    /* At 100% zoom outside simulator mode LVGL already uses per-monitor
-     * client pixels. Translate, don't multiply by the monitor DPI again. */
+    /* LVGL already uses per-monitor client pixels at this DPI. */
     POINT origin = {0};
     RECT bounds;
     if (!GetClientRect(window, &bounds) || !ClientToScreen(window, &origin) ||
@@ -336,8 +336,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
             }
         }
     }
-    /* Some IMEs echo UTF-16 even after the result was consumed. Match only
-     * that sequence; a new key or the first mismatch ends suppression. */
+    /* Suppress only the UTF-16 sequence echoed by the active IME result. */
     if ((msg == WM_CHAR || msg == WM_IME_CHAR) && ime.next < ime.count) {
         if (key == (WPARAM)ime.result[ime.next]) {
             ++ime.next;
@@ -363,7 +362,6 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
     if (msg == WM_PRINTCLIENT || (msg == WM_PRINT && (data & PRF_CLIENT))) {
         return window_print_client(app, window, msg, key, data);
     }
-
     if (msg == WM_GETMINMAXINFO) {
         MINMAXINFO *limits = (MINMAXINFO *)data;
         limits->ptMinTrackSize = (POINT){680, 530};
@@ -398,6 +396,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
             return 0;
         }
     }
+    if (paper_task_pointer(app, msg, data)) {
+        return 0;
+    }
     if (!app->dialog_overlay && paper_message(app, msg, key, data)) {
         return 0;
     }
@@ -414,11 +415,14 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
             }
             lv_indev_read(pointer);
         }
-        if (msg == WM_LBUTTONUP && app->dialog_overlay) {
+        if (msg == WM_LBUTTONUP) {
             POINT point = {(short)LOWORD(data), (short)HIWORD(data)};
             lv_obj_t *target = lv_indev_search_obj(app->screen,
                                                    &(lv_point_t){point.x, point.y});
-            if (target && lv_obj_is_clickable(target)) {
+            if (target && target != app->document &&
+                lv_obj_is_clickable(target) &&
+                (!app->dialog_overlay || target == app->dialog_overlay ||
+                 lv_obj_get_parent(target) == app->dialog_overlay)) {
                 lv_obj_send_event(target, LV_EVENT_CLICKED, NULL);
             }
         }

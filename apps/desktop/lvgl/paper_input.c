@@ -168,6 +168,21 @@ static bool inside(lv_obj_t *obj, int x, int y)
     return x >= area.x1 && x <= area.x2 && y >= area.y1 && y <= area.y2;
 }
 
+static lv_obj_t *task_checkbox_at(lv_obj_t *parent, int x, int y)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(parent); ++i) {
+        lv_obj_t *child = lv_obj_get_child(parent, (int32_t)i);
+        if (lv_obj_get_user_flag(child, 0) && inside(child, x, y)) {
+            return child;
+        }
+        lv_obj_t *nested = task_checkbox_at(child, x, y);
+        if (nested) {
+            return nested;
+        }
+    }
+    return NULL;
+}
+
 static void position_format_bar(VerseApp *app)
 {
     lv_obj_t *bar = app->format;
@@ -216,6 +231,11 @@ static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
 {
     int x = (short)LOWORD(data), y = (short)HIWORD(data);
     if (msg == WM_LBUTTONDOWN) {
+        lv_obj_t *target = lv_indev_search_obj(app->screen,
+                                               &(lv_point_t){x, y});
+        if (target && target != app->document && lv_obj_is_clickable(target)) {
+            return false;
+        }
         if (!inside(app->paper, x, y) ||
             (!lv_obj_is_hidden(app->format) && inside(app->format, x, y))) {
             return false;
@@ -251,6 +271,32 @@ static bool pointer(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
     return true;
 }
 
+bool paper_task_pointer(VerseApp *app, unsigned int msg, intptr_t data)
+{
+    if (!app || (msg != WM_LBUTTONDOWN && msg != WM_LBUTTONUP) ||
+        !app->document || app->editor || app->read_only) {
+        return false;
+    }
+    lv_lock();
+    lv_obj_t *target = task_checkbox_at(app->document,
+                                        (short)LOWORD(data),
+                                        (short)HIWORD(data));
+    if (!target) {
+        lv_unlock();
+        return false;
+    }
+    if (msg == WM_LBUTTONDOWN) {
+        app->pressed_task_checkbox = target;
+        lv_obj_add_state(target, LV_STATE_PRESSED);
+    } else if (app->pressed_task_checkbox == target) {
+        app->pressed_task_checkbox = NULL;
+        lv_obj_remove_state(target, LV_STATE_PRESSED);
+        paper_toggle_task(app, target);
+    }
+    lv_unlock();
+    return true;
+}
+
 bool paper_message(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
 {
     if (msg != WM_CHAR && msg != WM_KEYDOWN && msg != WM_LBUTTONDOWN &&
@@ -261,6 +307,7 @@ bool paper_message(VerseApp *app, UINT msg, WPARAM key, LPARAM data)
     lv_lock();
     if (msg == WM_CAPTURECHANGED) {
         app->dragging = false;
+        app->pressed_task_checkbox = NULL;
     } else if (!app->transition && !app->menu && !app->read_only &&
                !app->paragraph_popup && !app->dialog_overlay &&
                app->document && !app->editor) {

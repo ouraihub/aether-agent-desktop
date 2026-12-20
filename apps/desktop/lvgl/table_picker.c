@@ -175,8 +175,8 @@ static void dimension(TablePicker *picker, lv_obj_t *box, unsigned axis, int x)
                                   LV_STATE_FOCUSED);
     lv_obj_add_event_cb(field, number_event, LV_EVENT_VALUE_CHANGED, picker);
     lv_obj_add_event_cb(field, number_event, LV_EVENT_READY, picker);
-    button(picker, box, "⌃", 2 + 2 * axis, x + 74, 269, 19, 14);
-    button(picker, box, "⌄", 3 + 2 * axis, x + 74, 283, 19, 14);
+    button(picker, box, "⌃", 2 + 2 * axis, x + 95, 269, 19, 14);
+    button(picker, box, "⌄", 3 + 2 * axis, x + 95, 283, 19, 14);
 }
 
 static void release_picker(lv_event_t *event)

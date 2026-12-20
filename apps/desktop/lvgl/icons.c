@@ -209,6 +209,7 @@ lv_obj_t *verse_icon(lv_obj_t *parent, const char *name, uint32_t color)
         return NULL;
     }
     lv_obj_set_user_data(image, source);
+    lv_obj_set_event_bubble(image, true);
     lv_image_set_src(image, &source->image);
     if (lv_image_get_src(image) != &source->image) {
         lv_obj_delete(image);

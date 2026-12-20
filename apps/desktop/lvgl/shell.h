@@ -87,7 +87,8 @@ typedef struct VerseApp {
     AetherMarkdownStorageRequest folder, request;
     HANDLE worker;
     lv_obj_t *screen, *paper, *document, *editor, *status, *stats, *marker, *side;
-    lv_obj_t *format, *editor_tools, *paragraph_popup;
+    lv_obj_t *format, *editor_tools, *paragraph_popup, *tooltip;
+    lv_obj_t *tooltip_owner;
     lv_obj_t *menu_row, *flyout, *submenu, *submenu_row;
     int32_t anchor;
     struct PaperMap *map;
@@ -97,7 +98,7 @@ typedef struct VerseApp {
     lv_obj_t *image_dialog, *image_source, *image_alt;
     lv_obj_t *dialog_controls[5];
     size_t dialog_control_count;
-    lv_obj_t *table_toolbar;
+    lv_obj_t *table_toolbar, *pressed_task_checkbox;
     lv_timer_t *caret_timer;
     bool caret_visible;
     bool table_tools_open, table_click_pending;
@@ -119,6 +120,7 @@ void shell_lift(lv_obj_t *obj, const VerseTheme *theme, int width);
 lv_obj_t *shell_label(lv_obj_t *parent, const char *text,
                       const lv_font_t *font, uint32_t color);
 lv_obj_t *shell_button(lv_obj_t *parent, Command action, int width, int height);
+void shell_tooltip(lv_obj_t *obj, const char *text);
 void show_menu(VerseApp *app);
 bool menu_wheel(VerseApp *app, int x, int y, int delta);
 Command menu_shortcut(WPARAM key, bool shift);

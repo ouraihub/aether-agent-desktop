@@ -94,6 +94,16 @@ static void populate(VerseApp *app, lv_obj_t *table, Command selected,
                                         width, 28);
         lv_obj_set_click_focusable(button, false);
         lv_obj_set_pos(button, x, 5);
+        static const char *const tips[] = {
+            [TABLE_ALIGN_LEFT] = "列左对齐", [TABLE_ALIGN_CENTER] = "列居中对齐",
+            [TABLE_ALIGN_RIGHT] = "列右对齐", [TABLE_ROW_ABOVE] = "上方插入行",
+            [TABLE_ROW_BELOW] = "下方插入行", [TABLE_COLUMN_BEFORE] = "左侧插入列",
+            [TABLE_COLUMN_AFTER] = "右侧插入列", [TABLE_TRANSPOSE] = "行列转置",
+            [TABLE_DELETE_ROW] = "删除行", [TABLE_DELETE_COLUMN] = "删除列",
+            [TABLE_DELETE] = "删除表格"
+        };
+        shell_tooltip(button, tool->action < sizeof(tips) / sizeof(tips[0]) &&
+                              tips[tool->action] ? tips[tool->action] : "表格操作");
         bool active = tool->action == selected;
         bool available = enabled(table, tool->action);
         lv_obj_set_disabled(button, active || !available);
