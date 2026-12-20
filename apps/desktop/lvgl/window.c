@@ -385,6 +385,15 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
             queue_command(app, CODE_BLOCK);
             return 0;
         }
+        if (key == 'B') {
+            queue_command(app, FORMULA_BLOCK);
+            return 0;
+        }
+    }
+    if (msg == WM_KEYDOWN && key == VK_RETURN && app->dialog_overlay &&
+        GetKeyState(VK_CONTROL) < 0) {
+        queue_command(app, COMMIT_TOOLBAR_DIALOG);
+        return 0;
     }
     if (msg == WM_KEYDOWN && key == VK_TAB && app->dialog_overlay) {
         lv_lock();

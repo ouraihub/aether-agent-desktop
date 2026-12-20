@@ -454,17 +454,18 @@ bool open_formula_dialog(VerseApp *app)
     close_toolbar_dialog(app);
     app->formula_first = first;
     app->formula_last = last;
-    app->formula_dialog = toolbar_dialog_box(app, 430, 220);
+    app->formula_dialog = toolbar_dialog_box(app, 430, 250);
     lv_obj_t *title = shell_label(app->formula_dialog, "公式块",
                                  app->store.fonts.bold, app->theme.ink);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 24, 18);
     app->formula_input = field(app->formula_dialog, "LaTeX，例如 E = mc^2", 60);
     lv_obj_set_pos(app->formula_input, 24, 60);
-    lv_obj_set_size(app->formula_input, 380, 80);
+    lv_obj_set_size(app->formula_input, 380, 130);
     lv_textarea_set_one_line(app->formula_input, false);
-    lv_obj_t *cancel = action_button(app, app->formula_dialog, 246, 170, false);
-    lv_obj_t *commit = action_button(app, app->formula_dialog, 326, 170, true);
-    lv_obj_t *controls[] = {app->formula_input, cancel, commit};
+    lv_obj_t *hint = shell_label(app->formula_dialog,
+        "按 Esc 或 Ctrl+Enter 完成", app->store.fonts.ui, app->theme.muted);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 24, -16);
+    lv_obj_t *controls[] = {app->formula_input};
     if (!toolbar_dialog_focus(app, controls, sizeof(controls) / sizeof(controls[0]))) {
         close_toolbar_dialog(app);
         return false;
