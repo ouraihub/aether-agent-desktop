@@ -8,7 +8,7 @@ from pathlib import Path
 import win32api
 import win32con
 from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.win32_driver import Win32WindowDriver, _physical_pixels
+from gui_testkit.adapters.win32.driver import Win32WindowDriver, _physical_pixels
 from modal_toolbar import IsolatedVerseLauncher, save_and_check
 from open_edit_undo_save import open_document
 

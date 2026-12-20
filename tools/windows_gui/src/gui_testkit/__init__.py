@@ -1,9 +1,15 @@
 """Reusable, PID-safe Windows GUI black-box testing toolkit."""
 
-from .contracts import FrontendAdapter, WindowDriver, WindowSnapshot, WindowSpec
-from .errors import ExitCode, GuiTestError
-from .frontend import GenericFrontend
-from .session import GuiSession
+from .core.contracts import (
+    FrontendAdapter,
+    ProcessLauncher,
+    WindowDriver,
+    WindowSnapshot,
+    WindowSpec,
+)
+from .core.errors import ExitCode, GuiTestError
+from .core.frontend import GenericFrontend
+from .runtime.session import GuiSession, SubprocessLauncher
 
 __all__ = [
     "ExitCode",
@@ -11,6 +17,8 @@ __all__ = [
     "GenericFrontend",
     "GuiSession",
     "GuiTestError",
+    "ProcessLauncher",
+    "SubprocessLauncher",
     "WindowDriver",
     "WindowSnapshot",
     "WindowSpec",

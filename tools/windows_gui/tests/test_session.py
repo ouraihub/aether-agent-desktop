@@ -1,14 +1,28 @@
 from __future__ import annotations
 
 import logging
+import os
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-from gui_testkit.contracts import WindowSpec
-from gui_testkit.errors import ProcessStartError
-from gui_testkit.session import GuiSession
+from gui_testkit import SubprocessLauncher, WindowSpec
+from gui_testkit.core.errors import AmbiguousWindowError, ProcessStartError
+from gui_testkit.runtime.session import GuiSession, unique_window
+
+
+def test_unique_window_returns_none_or_the_only_match() -> None:
+    spec = WindowSpec(title="Main")
+    assert unique_window([], spec, 42) is None
+    assert unique_window([0x101], spec, 42) == 0x101
+
+
+def test_unique_window_rejects_ambiguous_matches() -> None:
+    spec = WindowSpec(title_contains="Document")
+    with pytest.raises(AmbiguousWindowError, match="0x101.*0x102"):
+        unique_window([0x101, 0x102], spec, 42)
 
 
 class FakeProcess:
@@ -55,6 +69,7 @@ class FakeLauncher:
         if self.error is not None:
             raise self.error
         return self.process
+
 
 
 class FakeAdapter:
@@ -118,3 +133,34 @@ def test_cleanup_terminates_only_owned_process_after_wait_timeout(
     assert process.terminated
     assert not process.killed
     assert process.wait_calls == [3, 2]
+
+
+def test_launcher_overrides_only_the_child_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GUI_TEST_PROFILE", "parent")
+    launcher = SubprocessLauncher(env_overrides={"GUI_TEST_PROFILE": "child"})
+    probe = (
+        "import os, pathlib; "
+        "pathlib.Path('profile').write_text(os.environ['GUI_TEST_PROFILE'])"
+    )
+    process = launcher.start([sys.executable, "-c", probe], tmp_path)
+    assert process.wait(timeout=5) == 0
+    assert (tmp_path / "profile").read_text() == "child"
+    assert os.environ["GUI_TEST_PROFILE"] == "parent"
+
+
+def test_already_exited_process_never_requests_window_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    process = FakeProcess(exit_code=0)
+    session = GuiSession(
+        tmp_path / "fake.exe", FakeAdapter(), tmp_path,
+        logging.getLogger("test"), process_launcher=FakeLauncher(process),
+    )
+    (tmp_path / "fake.exe").touch()
+    monkeypatch.setattr(session, "_wait_for_main_window", lambda: Mock())
+    monkeypatch.setattr(session, "_request_close", lambda: pytest.fail("PID exited"))
+    with caplog.at_level(logging.INFO), session:
+        pass
+    assert "process_stopped" in caplog.messages

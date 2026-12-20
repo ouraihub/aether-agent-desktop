@@ -17,7 +17,8 @@ class JsonLinesFormatter(logging.Formatter):
             "logger": record.name,
             "event": getattr(record, "event", record.getMessage()),
         }
-        for key in ("scenario", "pid", "hwnd", "exe", "step", "result"):
+        for key in ("scenario", "pid", "hwnd", "exe", "step", "result",
+                    "details"):
             value = getattr(record, key, None)
             if value is not None:
                 event[key] = str(value) if isinstance(value, Path) else value

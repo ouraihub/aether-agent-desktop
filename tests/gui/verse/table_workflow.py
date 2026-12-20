@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.win32_driver import Win32WindowDriver
+from gui_testkit.adapters.win32.driver import Win32WindowDriver
 from modal_toolbar import IsolatedVerseLauncher, capture, save_and_check, scrim_changed
 from open_edit_undo_save import open_document
 

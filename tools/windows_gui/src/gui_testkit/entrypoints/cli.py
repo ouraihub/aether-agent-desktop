@@ -8,19 +8,19 @@ import sys
 import time
 from pathlib import Path
 
-from .contracts import WindowSpec
-from .errors import (
+from ..core.contracts import WindowSpec
+from ..core.errors import (
     CleanupError,
     ConfigurationError,
     ExitCode,
     GuiTestError,
     ScenarioAssertionError,
 )
-from .frontend import GenericFrontend
-from .logging import create_logger
-from .reports import ScenarioReport
-from .scenarios import create, names
-from .session import GuiSession
+from ..core.frontend import GenericFrontend
+from ..diagnostics.logging import create_logger
+from ..diagnostics.reports import ScenarioReport
+from ..runtime.session import GuiSession
+from ..testing.scenarios import create, names
 
 
 def _safe_name(value: str) -> str:

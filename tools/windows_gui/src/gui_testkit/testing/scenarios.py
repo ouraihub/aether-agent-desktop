@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from .session import GuiSession
+from ..runtime.session import GuiSession
 
 
 class Scenario(Protocol):

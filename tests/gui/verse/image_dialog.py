@@ -6,7 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.win32_driver import Win32WindowDriver
+from gui_testkit.adapters.win32.driver import Win32WindowDriver
 from modal_toolbar import IsolatedVerseLauncher, save_and_check
 from open_edit_undo_save import open_document
 

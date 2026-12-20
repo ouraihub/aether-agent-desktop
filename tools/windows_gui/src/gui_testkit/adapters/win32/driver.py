@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import logging
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,8 +17,8 @@ import win32gui
 import win32process
 from PIL import ImageGrab
 
-from .contracts import DialogControl, WindowSnapshot, WindowSpec
-from .errors import (
+from ...core.contracts import DialogControl, WindowSnapshot, WindowSpec
+from ...core.errors import (
     ControlNotFoundError,
     FocusError,
     InteractionError,
@@ -67,10 +68,51 @@ def matches_window(hwnd: int, spec: WindowSpec) -> bool:
 
 
 class Win32WindowDriver:
-    def __init__(self, pid: int, hwnd: int) -> None:
+    def __init__(
+        self, pid: int, hwnd: int, logger: logging.Logger | None = None
+    ) -> None:
         self.pid = pid
         self.hwnd = hwnd
+        self.logger = logger
         self._verify_owner()
+
+    def _step(self, action: str, **details: object) -> None:
+        if self.logger is not None:
+            safe_details = {
+                key: str(value) if isinstance(value, Path) else value
+                for key, value in details.items()
+            }
+            self.logger.info(
+                "interaction",
+                extra={"event": "interaction", "pid": self.pid,
+                       "hwnd": self.hwnd, "step": action,
+                       "details": safe_details},
+            )
+
+    def _focus_diagnostic(self) -> str:
+        foreground = win32gui.GetForegroundWindow()
+        foreground_title = (
+            win32gui.GetWindowText(foreground) if foreground else ""
+        )
+        foreground_pid = 0
+        foreground_thread = (
+            win32process.GetWindowThreadProcessId(foreground)[0]
+            if foreground else 0
+        )
+        if foreground:
+            _, foreground_pid = win32process.GetWindowThreadProcessId(foreground)
+        return (
+            f"target_hwnd={self.hwnd:#x} target_title="
+            f"{win32gui.GetWindowText(self.hwnd)!r} "
+            f"target_visible={bool(win32gui.IsWindowVisible(self.hwnd))} "
+            f"target_iconic={bool(win32gui.IsIconic(self.hwnd))} "
+            f"foreground_hwnd={foreground:#x} "
+            f"foreground_title={foreground_title!r} "
+            f"foreground_pid={foreground_pid} "
+            f"foreground_thread={foreground_thread} "
+            f"target_thread={win32process.GetWindowThreadProcessId(self.hwnd)[0]} "
+            f"target_rect={win32gui.GetWindowRect(self.hwnd)}"
+        )
 
     def _verify_owner(self) -> None:
         if not win32gui.IsWindow(self.hwnd):
@@ -129,17 +171,21 @@ class Win32WindowDriver:
                 user32.SetFocus(self.hwnd)
                 time.sleep(0.12)
                 if win32gui.GetForegroundWindow() == self.hwnd:
+                    self._step("focus", result="passed")
                     return
             finally:
                 for thread in reversed(attached):
                     user32.AttachThreadInput(current_thread, thread, False)
             time.sleep(0.08)
-        raise FocusError(f"HWND {self.hwnd:#x} did not receive focus")
+        details = self._focus_diagnostic()
+        self._step("focus_failed", diagnostic=details)
+        raise FocusError(f"Could not focus owned window: {details}")
 
     def maximize(self) -> None:
         self._verify_owner()
         win32gui.ShowWindow(self.hwnd, win32con.SW_MAXIMIZE)
         self.focus()
+        self._step("maximize")
 
     @_physical_pixels()
     def resize_client(self, width: int, height: int) -> WindowSnapshot:
@@ -164,6 +210,10 @@ class Win32WindowDriver:
             result = self.snapshot()
             actual = result.client_rect[2:]
             if actual == (width, height):
+                self._step(
+                    "resize_client", width=width, height=height,
+                    result="passed",
+                )
                 return result
         raise InteractionError(
             f"Requested client {width}x{height}, got "
@@ -179,6 +229,7 @@ class Win32WindowDriver:
         for char in text:
             win32gui.PostMessage(self.hwnd, win32con.WM_CHAR, ord(char), 0)
         time.sleep(0.15)
+        self._step("type_ascii", characters=len(text))
 
     def type_text(self, text: str, *, replace: bool = False) -> None:
         self.focus()
@@ -194,6 +245,7 @@ class Win32WindowDriver:
         if replace:
             self.send_key(ord("A"), ctrl=True)
         self.send_key(ord("V"), ctrl=True)
+        self._step("type_text", characters=len(text), replace=replace)
 
     def _find_control(self, text: str, class_name: str | None) -> DialogControl:
         candidates = [
@@ -214,6 +266,7 @@ class Win32WindowDriver:
         self.focus()
         win32gui.SendMessage(control.hwnd, win32con.BM_CLICK, 0, 0)
         time.sleep(0.15)
+        self._step("click_control", text=text, class_name=control.class_name)
 
     def focus_control(self, text: str, *, class_name: str | None = None) -> None:
         control = self._find_control(text, class_name)
@@ -221,6 +274,7 @@ class Win32WindowDriver:
         self.focus()
         win32gui.SetFocus(control.hwnd)
         time.sleep(0.05)
+        self._step("focus_control", text=text, class_name=control.class_name)
 
     def screenshot(self, path: Path) -> WindowSnapshot:
         return self._screenshot(path, client=False)
@@ -242,6 +296,7 @@ class Win32WindowDriver:
             )
         path.parent.mkdir(parents=True, exist_ok=True)
         ImageGrab.grab(bounds, all_screens=True).save(path)
+        self._step("screenshot", path=path, client=client)
         path.with_suffix(path.suffix + ".json").write_text(
             json.dumps(asdict(info), ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -251,10 +306,12 @@ class Win32WindowDriver:
         self.focus()
         left, top, right, bottom = win32gui.GetClientRect(self.hwnd)
         if not (left <= x < right and top <= y < bottom):
+            self._step("pointer_rejected", x=x, y=y, reason="outside_client")
             raise InteractionError(f"Point {(x, y)} is outside the client area")
         point = win32gui.ClientToScreen(self.hwnd, (x, y))
         hit = win32gui.WindowFromPoint(point)
         if win32gui.GetAncestor(hit, win32con.GA_ROOT) != self.hwnd:
+            self._step("pointer_rejected", x=x, y=y, reason="outside_owned_window")
             raise InteractionError(f"Client point {(x, y)} is outside owned window")
         return point
 
@@ -265,11 +322,18 @@ class Win32WindowDriver:
         win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
         win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
         time.sleep(0.2)
+        self._step(
+            "click_client", x=x, y=y, screen_x=point[0], screen_y=point[1]
+        )
 
     @_physical_pixels()
     def hover_client(self, x: int, y: int) -> None:
-        win32api.SetCursorPos(self._pointer(x, y))
+        point = self._pointer(x, y)
+        win32api.SetCursorPos(point)
         time.sleep(0.3)
+        self._step(
+            "hover_client", x=x, y=y, screen_x=point[0], screen_y=point[1]
+        )
 
     def send_key(
         self, virtual_key: int, *, ctrl: bool = False,
@@ -286,6 +350,10 @@ class Win32WindowDriver:
         for key in reversed(modifiers):
             win32api.keybd_event(key, 0, win32con.KEYEVENTF_KEYUP, 0)
         time.sleep(0.15)
+        self._step(
+            "send_key", virtual_key=virtual_key, ctrl=ctrl,
+            shift=shift, alt=alt,
+        )
 
     def controls(self) -> list[DialogControl]:
         self._verify_owner()
@@ -303,6 +371,7 @@ class Win32WindowDriver:
             return True
 
         win32gui.EnumChildWindows(self.hwnd, visit, 0)
+        self._step("enumerate_controls", count=len(controls))
         return controls
 
     def set_filename(self, filename: str, *, cancel: bool = False) -> None:
@@ -335,3 +404,4 @@ class Win32WindowDriver:
             time.sleep(0.05)
         if win32gui.IsWindow(self.hwnd):
             raise TimeoutError("Native dialog did not close")
+        self._step("set_filename", filename=filename, cancel=cancel)

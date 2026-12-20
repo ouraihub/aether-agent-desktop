@@ -4,8 +4,8 @@ import argparse
 
 import pytest
 
-from gui_testkit.cli import _frontend_from_args
-from gui_testkit.errors import ConfigurationError
+from gui_testkit.core.errors import ConfigurationError
+from gui_testkit.entrypoints.cli import _frontend_from_args
 
 
 def arguments(**values: object) -> argparse.Namespace:

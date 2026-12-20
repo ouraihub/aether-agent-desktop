@@ -33,6 +33,10 @@ class WindowNotFoundError(GuiTestError):
     """No PID-owned window matched the requested identity."""
 
 
+class AmbiguousWindowError(GuiTestError):
+    """More than one PID-owned window matched the requested identity."""
+
+
 class WindowOwnershipError(GuiTestError):
     """An HWND does not belong to the process created by this test run."""
 

@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .errors import ExitCode
+from ..core.errors import ExitCode
 
 
 @dataclass

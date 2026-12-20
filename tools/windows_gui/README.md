@@ -14,6 +14,12 @@ otherwise get reimplemented in every project:
 The toolkit contains no application-specific business behavior. Product-specific
 scenarios compose the public protocols from their own project.
 
+## Integration guide
+
+完整接入规范、目录布局、公共契约、pytest 模板、AI 集成规则和反模式见：
+
+[docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md)
+
 ## uv workflow
 
 Run commands from this directory:
@@ -53,20 +59,53 @@ Exit codes are stable: `0` passed, `1` scenario assertion failed, `2`
 configuration error, `3` GUI automation error, and `4` cleanup error. Every run
 writes `report.json`, `run.jsonl`, a window screenshot and its JSON sidecar.
 
-## Architecture
+## Package architecture
 
-- `contracts.py`: replaceable `ProcessLauncher`, `WindowDriver` and
-  `FrontendAdapter` protocols plus immutable observations.
-- `frontend.py`: generic application identity supplied by a caller.
-- `session.py`: owns one spawned PID, waits for its matching main window and
-  closes only that PID's top-level windows in `finally`.
-- `win32_driver.py`: concrete Win32 mechanics; HWND ownership and focus checks
-  happen here.
-- `logging.py` and `reports.py`: structured JSONL diagnostics and results.
-- `scenarios.py`: generic scenario registry; the package ships only a baseline
-  lifecycle/screenshot smoke.
+源码按职责分层，产品只依赖根包的稳定公共入口：
 
-The reuse boundary is deliberate: the toolkit standardizes mechanics and
-failure handling; each product owns its selectors, user workflow and assertions
-under its own `tests/gui/<product>/` directory. A screenshot is evidence, not a
-pass by itself. Scenarios must also assert user-visible and filesystem results.
+```text
+src/gui_testkit/
+├── core/                 # 契约、错误、应用身份
+├── runtime/              # 生命周期编排
+├── adapters/win32/       # Win32 具体实现
+├── testing/              # pytest 和场景注册
+├── diagnostics/          # 日志和报告
+└── entrypoints/          # CLI
+```
+
+详细接入规则见 [docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md)。
+
+The framework standardizes mechanics and failure handling; each product owns
+its selectors, user workflow and assertions under its own
+`tests/gui/<product>/` directory. A screenshot is evidence, not a pass by
+itself. Scenarios must also assert user-visible and filesystem results.
+
+## Pytest integration
+
+Load `gui_testkit.testing.pytest_plugin` from the product test `conftest.py`. Product
+tests provide executable identity, launch arguments and business actions; the
+fixture owns process startup, unique window discovery, focus, optional client
+sizing, baseline evidence and guaranteed cleanup:
+
+```python
+pytest_plugins = ["gui_testkit.testing.pytest_plugin"]
+
+
+def test_document_flow(gui_session_factory, executable, frontend, tmp_path):
+    with gui_session_factory(
+        executable,
+        frontend,
+        evidence_dir=tmp_path / "evidence",
+        client_size=(1000, 700),
+    ) as session:
+        # Product-specific actions and assertions start here.
+        session.window.click_client(400, 300)
+```
+
+Every driver operation writes a structured `interaction` event to the session
+JSONL log. Focus errors include target and foreground HWND/PID/title, thread,
+visibility and minimized state. Window discovery fails explicitly when more
+than one PID-owned HWND matches a selector; narrow the product's `WindowSpec`
+instead of depending on EnumWindows order. Product tests provide the business
+workflow and assertions inside the session context; they do not repeat process,
+focus, sizing, baseline capture, or cleanup steps.
