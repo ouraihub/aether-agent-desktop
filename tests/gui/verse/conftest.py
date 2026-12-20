@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-pytest_plugins = ["gui_testkit.testing.pytest_plugin"]
+pytest_plugins = ["pycore.gui.testing.pytest_plugin"]
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

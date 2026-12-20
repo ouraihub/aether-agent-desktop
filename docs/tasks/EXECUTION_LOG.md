@@ -2,6 +2,12 @@
 
 任务状态唯一来源为 [各阶段任务表](README.md)，本文件记录负责人、过程、证据和阻塞；不维护另一份状态总表。
 
+### Windows GUI 测试框架迁入 pycore
+
+- 框架迁入 `pycore.gui`，Zig Ink 和 Verse 均锁定 `pycore[gui]` 0.2.0（`b23725056303b480e5c68547240b207ee112c786`）。Aether 不再维护独立 GUI 工具包；产品选择器和业务断言仍由各产品测试项目持有，不改变 CMake 或 Zig 构建依赖。
+- Windows CPython 3.13：pycore 基础与 GUI 合同测试共 50 项通过，Ruff、wheel 和 sdist 构建通过。两端通过 `uv sync --locked` 安装新依赖。Zig Ink 实窗编辑保存和断言失败后清理两项通过；Verse LVGL 文档工作流与图片弹窗实窗通过。
+- 证据在本地 `build/pycore-gui-migration/`，包含按会话 Trace ID 关联的日志、截图及窗口元数据。重跑入口见 [Verse 实窗测试说明](../../tests/gui/verse/README.md)及 [pycore GUI 接入指南](https://github.com/ouraihub/pycore/blob/b23725056303b480e5c68547240b207ee112c786/docs/GUI_AUTOMATION.md)。未验收真实 IME、NAppGUI 或其他平台。
+
 ### 2026-12-19 · UI-01-L · 两级菜单对照
 
 - 运行 `dist/inkora.exe` 对照真实菜单；Verse 左上菜单改为文件、编辑、段落、格式、视图、主题、帮助七组，悬停或点击展开子菜单。修复顶栏分栏入口被主题按钮覆盖；菜单随窗口 DPI 和可用空间调整。新增段落菜单操作复用文档撤销，不改变公开接口、持久化格式或 target 依赖。
@@ -21,7 +27,7 @@
 - 对照 Zig Ink 的《Inkora 实窗调试与取证手册》复核了两种方案。PowerShell 方案失败点：Verse 的 `MainWindowHandle` 可能为 0；固定坐标在不同窗口客户区/菜单布局下会点到“编辑”而不是“文件”；按 `FindWindow`/顶层 UIA 找原生文件对话框不稳定；失败路径曾留下多个调试进程。
 - 使用 Scoop WinPython 3.13 和 pywin32/Pillow，按 PID 枚举 `LVGL.Window`，核对前台窗口与 PID，枚举同 PID 的 `#32770` 文件对话框子控件，脚本 `build/verse-menu-check/file_ui_regression.py` 使用 `try/finally` 只清理自身 PID。`pywinauto` 在 WinPython slim 中因缺少 `win32ui` DLL 不能导入；底层 pywin32 已足够完成本项目所需窗口归属、输入、截图和控件消息。
 - 实际通过：打开临时 `recent-fixture.md`、关闭后源文件未改写、打开/清除最近记录、最近菜单空态、`Ctrl+Shift+T` 重开最后关闭标签；截图 `python-opened-fixture.png`、`python-recent-before-clear.png`、`python-recent-empty.png`、`python-reopened-after-clear.png`。PID 16452 退出码 0，未关闭其他版本或 `dist/verse.exe`。
-- 工程结论：Windows 实窗任务统一使用独立 Python + PID 归属校验 + 原生对话框子控件操作；不再使用 PowerShell `MainWindowHandle` 猜测、跨尺寸固定坐标或按进程名清理。通用工具位于 `tools/windows_gui/`，其项目内文档维护工具契约。
+- 工程结论：Windows 实窗任务统一使用独立 Python + PID 归属校验 + 原生对话框子控件操作；不再使用 PowerShell `MainWindowHandle` 猜测、跨尺寸固定坐标或按进程名清理。通用工具当时位于 `tools/windows_gui/`，现已迁入 `pycore.gui`。
 
 ### 工程方法记录 · 成熟方案优先检索
 

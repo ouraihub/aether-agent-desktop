@@ -7,7 +7,7 @@
 当前已有C17/CMake、Foundation/Core Runtime Registry、同步Backend生命周期/本地请求记录及Platform基础；这些不是已完成业务产品。任务状态以阶段表为准，调查和设计不等于选型批准或产品验收；本看板涵盖P1–P6与P7路线。
 
 先读 [AGENTS.md](../../AGENTS.md)、[概要](../design/README.md)、[详细设计](../design/detail/README.md)，再从本清单选择任务。设计文档定义“如何实现”，任务表定义“还需要交付什么、当前到哪一步”；任务描述不能覆盖安全或公共契约。
-先读 [AGENTS.md](../../AGENTS.md)、[概要](../design/README.md)、[详细设计](../design/detail/README.md)，再从本清单选择任务。桌面应用实窗任务由应用自己的测试项目维护；独立的 `tools/windows_gui` 工具按其项目文档使用。
+桌面应用的实窗场景由各产品自己的测试项目维护，共用框架由 [pycore.gui](https://github.com/ouraihub/pycore/blob/master/docs/GUI_AUTOMATION.md) 提供。Verse 的运行入口见 [实窗测试说明](../../tests/gui/verse/README.md)。
 
 00决策组除DEC-09完整UI验收外已收敛，当前UI选择NAppGUI；剩余原生平台、IME/焦点/DPI/辅助功能及Backend关闭链是实测缺口，不是等待用户确认。ENG-05和APP-04已完成各自基础验收，APP-05/06仍进行中。按用户要求macOS工作暂缓，优先后端与Windows前端，仍遵循任务硬依赖，不以局部基础能力冒充完整业务。证据见[执行记录](EXECUTION_LOG.md)。
 

@@ -7,10 +7,11 @@ import logging
 import tempfile
 from pathlib import Path
 
-from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.adapters.win32.driver import Win32WindowDriver
-from modal_toolbar import IsolatedVerseLauncher, capture, save_and_check, scrim_changed
+from pycore.gui import GenericFrontend, GuiSession, WindowSpec
+from pycore.gui.adapters.win32.driver import Win32WindowDriver
+from modal_toolbar import capture, save_and_check, scrim_changed
 from open_edit_undo_save import open_document
+from verse_profile import isolated_verse_launcher
 
 
 def run(executable: Path, evidence: Path) -> None:
@@ -26,7 +27,7 @@ def run(executable: Path, evidence: Path) -> None:
         source.write_bytes(original)
         with GuiSession(
             executable, frontend, evidence, logging.getLogger("verse.gui.table"),
-            process_launcher=IsolatedVerseLauncher(profile),
+            process_launcher=isolated_verse_launcher(profile),
         ) as session:
             window = session.window
             assert isinstance(window, Win32WindowDriver)

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from gui_testkit.testing.pytest_plugin import GuiSessionFactory
+from pycore.gui.testing.pytest_plugin import GuiSessionFactory
 from open_edit_undo_save import run
 
 

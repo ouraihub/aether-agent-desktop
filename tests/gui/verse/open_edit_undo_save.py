@@ -8,10 +8,17 @@ import tempfile
 import time
 from pathlib import Path
 
-from gui_testkit import GenericFrontend, GuiSession, SubprocessLauncher, WindowSpec
-from gui_testkit.adapters.win32.driver import owned_windows
-from gui_testkit.core.errors import ScenarioAssertionError, WindowNotFoundError
-from gui_testkit.testing.pytest_plugin import GuiSessionFactory
+from pycore.gui import (
+    GenericFrontend,
+    GuiSession,
+    ScenarioAssertionError,
+    WindowNotFoundError,
+    WindowSpec,
+)
+from pycore.gui.adapters.win32.driver import owned_windows
+from pycore.gui.testing.pytest_plugin import GuiSessionFactory
+
+from verse_profile import isolated_verse_launcher
 
 
 OPEN_TITLES = ("打开", "打开 Markdown", "Open")
@@ -108,9 +115,7 @@ def run(
             frontend_identity,
             evidence_dir=evidence,
             client_size=(1009, 696) if frontend == "lvgl" else None,
-            process_launcher=SubprocessLauncher(
-                env_overrides={"APPDATA": str(profile), "LOCALAPPDATA": str(profile)},
-            ),
+            process_launcher=isolated_verse_launcher(profile),
         ) as session:
             open_document(session, frontend, source)
             session.capture("after-open")

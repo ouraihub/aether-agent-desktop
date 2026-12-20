@@ -11,8 +11,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.adapters.win32.driver import owned_windows
+from pycore.gui import GenericFrontend, GuiSession, WindowSpec
+from pycore.gui.adapters.win32.driver import owned_windows
 
 THEMES = (
     "宣纸", "素雪", "青岚", "丁香", "胭脂", "豆青", "素笺",

@@ -4,20 +4,17 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
-import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Sequence
 from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.core.errors import ScenarioAssertionError
-from gui_testkit.adapters.win32.driver import Win32WindowDriver
+from pycore.gui import GenericFrontend, GuiSession, ScenarioAssertionError, WindowSpec
+from pycore.gui.adapters.win32.driver import Win32WindowDriver
 from open_edit_undo_save import open_document
+from verse_profile import isolated_verse_launcher
 
 CLIENT_SIZE = (1009, 696)
 # Physical client pixels, with the default 264-pixel sidebar visible.
@@ -39,18 +36,6 @@ SCRIM_SAMPLE = (820, 180, 940, 220)
 BOX_SAMPLE = (699, 253, 710, 264)
 # Area containing the left half of both initial input fields.
 FIELD_SAMPLE = (384, 290, 580, 325)
-
-
-class IsolatedVerseLauncher:
-    def __init__(self, profile: Path) -> None:
-        self.profile = profile
-
-    def start(self, command: Sequence[str], cwd: Path) -> subprocess.Popen[bytes]:
-        return subprocess.Popen(
-            command, cwd=cwd,
-            env={**os.environ, "APPDATA": str(self.profile),
-                 "LOCALAPPDATA": str(self.profile)},
-        )
 
 
 def type_ascii(window: Win32WindowDriver, text: str) -> None:
@@ -214,7 +199,7 @@ def run(executable: Path, evidence: Path, scenario: str = "all") -> None:
         with GuiSession(
             executable, frontend, evidence,
             logging.getLogger("verse.gui.modal_toolbar"),
-            process_launcher=IsolatedVerseLauncher(profile),
+            process_launcher=isolated_verse_launcher(profile),
         ) as session:
             window = session.window
             assert isinstance(window, Win32WindowDriver)

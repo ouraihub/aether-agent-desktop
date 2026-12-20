@@ -7,10 +7,11 @@ import time
 from pathlib import Path
 import win32api
 import win32con
-from gui_testkit import GenericFrontend, GuiSession, WindowSpec
-from gui_testkit.adapters.win32.driver import Win32WindowDriver, _physical_pixels
-from modal_toolbar import IsolatedVerseLauncher, save_and_check
+from pycore.gui import GenericFrontend, GuiSession, WindowSpec
+from pycore.gui.adapters.win32.driver import Win32WindowDriver, _physical_pixels
+from modal_toolbar import save_and_check
 from open_edit_undo_save import open_document
+from verse_profile import isolated_verse_launcher
 
 
 def run(executable: Path, evidence: Path) -> None:
@@ -27,7 +28,7 @@ def run(executable: Path, evidence: Path) -> None:
         with GuiSession(
             executable, frontend, evidence,
             logging.getLogger("verse.gui.selection_toolbar"),
-            process_launcher=IsolatedVerseLauncher(profile),
+            process_launcher=isolated_verse_launcher(profile),
         ) as session:
             window = session.window
             assert isinstance(window, Win32WindowDriver)

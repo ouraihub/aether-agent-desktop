@@ -4,7 +4,7 @@ import argparse
 import logging
 import sys
 from pathlib import Path
-from gui_testkit import GenericFrontend, GuiSession, WindowSpec
+from pycore.gui import GenericFrontend, GuiSession, WindowSpec
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()

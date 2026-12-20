@@ -1,7 +1,7 @@
 # Verse GUI workflows
 
 Product-owned black-box scenarios for the LVGL and NAppGUI Verse frontends.
-The shared Windows mechanics stay in `tools/windows_gui`; this directory owns
+The shared Windows mechanics are provided by `pycore.gui`; this directory owns
 only Verse selectors, actions and filesystem assertions.
 
 ## Locked pytest regression (LVGL)
@@ -16,7 +16,7 @@ uv run --locked pytest -c pyproject.toml -q test_document_workflow.py --verse-ex
 ```
 
 Use the path to your build if it differs. The lockfile installs the same
-`aether-windows-gui-tests` Git revision as Zig Ink. The fixture owns process
+`pycore[gui]` Git revision as Zig Ink. The fixture owns process
 startup, window verification, baseline evidence and cleanup; the test uses
 a temporary profile and asserts the saved Markdown bytes.
 
