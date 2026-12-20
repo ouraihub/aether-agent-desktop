@@ -286,6 +286,10 @@ bool paper_task_pointer(VerseApp *app, unsigned int msg, intptr_t data)
         return false;
     }
     lv_lock();
+    if (app->dialog_overlay) {
+        lv_unlock();
+        return false;
+    }
     lv_obj_t *target = task_checkbox_at(app->document,
                                         (short)LOWORD(data),
                                         (short)HIWORD(data));

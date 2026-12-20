@@ -902,3 +902,9 @@
 - `cmake --build build/verify-math --target aether_markdown_math_test verse_lvgl verse_test verse_palettes -j 6` 和公式、文档往返、主题矩阵 CTest 3/3 通过；`scripts\package-exe.bat --keep-cache` 生成 `dist/verse.exe`、`dist/verse-lvgl-x64.zip`，ZIP 内 EXE 与独立文件逐字节一致。
 - 实际发布 EXE 在 Windows 144 DPI 跑通 `formula_dialog_workflow.py` 和 `code_block_workflow.py`，覆盖纸面实时排版、源码模式预览、提交源码回读和取消保留原文。复杂公式截图为 `build/gui-consumers/math-release-formula_dialog/structures-typed.png`。其他平台与 NAppGUI 未验证。
 - 源码检查覆盖 250 个源文件；失败仍是未修改的 `apps/desktop/lvgl/window.c` 515 行和 `src/markdown/document.c:15` 110 列。改动文件未超过硬限制；超过 300 行的文件分别负责公式解析、公式几何行为测试、工具栏弹框编排、Markdown 块分发、窗口壳层和主循环调度。
+
+### 2026-12-21 · UI-01-L · 超链接弹框与无选区插入
+
+- 编辑文档时，工具栏「插入链接」和 `Ctrl+K` 不再要求先选中文字。选区预填显示文字；空选区在光标处插入。地址为空时禁用插入，显示文字为空时使用地址。关闭或取消不提交变更。
+- Windows MSVC 构建通过；文档往返、主题矩阵和数学 CTest 3/3 通过。重新打包 `dist/verse.exe` 与 `dist/verse-lvgl-x64.zip`。发布版 `link_dialog_workflow.py`、`formula_dialog_workflow.py` 通过；链接实窗覆盖空文档点击、地址粘贴、可选标题、中文选区、关闭与取消、撤销/重做及 Markdown 原样回读。截图见 `build/gui-consumers/release-final-link_dialog/empty-open.png`。
+- 代码仍位于 Verse LVGL 前端；共享文档替换接口与构建依赖不变。其他前端未运行。

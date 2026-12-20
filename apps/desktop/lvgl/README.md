@@ -30,6 +30,10 @@ built locally. System fonts are mapped locally, not redistributed.
   mode. Bold, italic, underline, strike and highlight can be combined; removing
   one keeps the others. Inline code preserves literal text rather than parsing
   its contents as formatting.
+- The link toolbar button or `Ctrl+K` opens the hyperlink dialog at the caret.
+  A selection prefills the link text. Enter an address and optional title;
+  if the text field is empty, the address is also used as the display text.
+  Cancel, close, or `Esc` leaves the document unchanged.
 - `Ctrl+Alt+B` opens the display math editor. Preview is live; `Esc` cancels
   without changing the note, and `Ctrl+Enter` saves the unchanged LaTeX in a
   `$$` block. The offline C17 renderer supports nested scripts, primes,

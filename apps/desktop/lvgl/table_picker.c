@@ -92,14 +92,6 @@ static void action_event(lv_event_t *event)
         close_toolbar_dialog(picker->app);
     } else if (action == 1) {
         insert(picker);
-    } else {
-        unsigned *value = action < 4 ? &picker->rows : &picker->columns;
-        if ((action & 1) && *value > 1) {
-            --*value;
-        } else if (!(action & 1) && *value < AETHER_MARKDOWN_TABLE_SIZE) {
-            ++*value;
-        }
-        choose(picker, picker->rows, picker->columns);
     }
 }
 
@@ -164,7 +156,6 @@ static void dimension(TablePicker *picker, lv_obj_t *box, unsigned axis, int x)
     lv_textarea_set_max_length(field, 2);
     lv_obj_set_style_radius(field, 9, 0);
     lv_obj_set_style_pad_all(field, 4, 0);
-    lv_obj_set_style_pad_right(field, 22, 0);
     lv_obj_set_style_text_align(field, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_font(field, app->store.fonts.caption, 0);
     lv_obj_set_style_text_color(field, lv_color_hex(app->theme.ink), 0);
@@ -175,8 +166,6 @@ static void dimension(TablePicker *picker, lv_obj_t *box, unsigned axis, int x)
                                   LV_STATE_FOCUSED);
     lv_obj_add_event_cb(field, number_event, LV_EVENT_VALUE_CHANGED, picker);
     lv_obj_add_event_cb(field, number_event, LV_EVENT_READY, picker);
-    button(picker, box, "⌃", 2 + 2 * axis, x + 95, 269, 19, 14);
-    button(picker, box, "⌄", 3 + 2 * axis, x + 95, 283, 19, 14);
 }
 
 static void release_picker(lv_event_t *event)

@@ -1,3 +1,12 @@
+# Mermaid sample
+
+```mermaid
+flowchart LR
+A[Start] --> B{Decide}
+B -->|Yes| C[Do it]
+B -->|No| D[Skip]
+```
+
 # Verse sample
 
 A local Markdown document used by the Verse LVGL preview.

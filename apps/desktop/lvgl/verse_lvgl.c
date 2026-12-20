@@ -117,8 +117,8 @@ static void dispatch(VerseApp *app, Command action)
             close_toolbar_dialog(app);
         } else if (action == COMMIT_TOOLBAR_DIALOG) {
             commit_toolbar_dialog(app);
-        } else if (action == PASTE && app->formula_input) {
-            formula_dialog_paste(app);
+        } else if (action == PASTE) {
+            toolbar_dialog_paste(app);
         }
         if (action != QUIT) {
             lv_unlock();
@@ -472,7 +472,8 @@ int verse_run(VerseApp *app)
 {
     int count = 0;
     wchar_t **options = CommandLineToArgvW(GetCommandLineW(), &count);
-    if (options && count == 2 && !wcscmp(options[1], L"--sample")) {
+    if ((options && count == 2 && !wcscmp(options[1], L"--sample")) ||
+        GetEnvironmentVariableW(L"VERSE_START_SAMPLE", NULL, 0) != 0) {
         dispatch(app, SAMPLE);
     }
     LocalFree(options);

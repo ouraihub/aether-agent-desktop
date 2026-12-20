@@ -23,7 +23,9 @@ LINK_X = 849
 FORMULA_X = 989
 CANCEL_X = 570
 INSERT_X = 650
-LINK_ACTION_Y = 437
+LINK_ACTION_Y = 441
+LINK_CANCEL_X = 609
+LINK_INSERT_X = 683
 FORMULA_ACTION_Y = 424
 TAB = 0x09
 HOME = 0x24
@@ -128,7 +130,8 @@ def verify_cancel(window: Win32WindowDriver, source: Path, evidence: Path,
     edited = capture(window, evidence / f"{step}-edited.png")
     if changed_pixels(opened, edited, FIELD_SAMPLE) < 60:
         raise ScenarioAssertionError(f"{step}: no visible change in the modal field")
-    close_modal(window, evidence, step, baseline, CANCEL_X, button_y)
+    cancel_x = LINK_CANCEL_X if name == "link" else CANCEL_X
+    close_modal(window, evidence, step, baseline, cancel_x, button_y)
     save_and_check(window, source, expected, step)
 
 
@@ -144,7 +147,8 @@ def exercise_link(window: Win32WindowDriver, source: Path, evidence: Path) -> No
     window.send_key(TAB)
     type_ascii(window, "LinkTitle")
     capture(window, evidence / "link-insert-edited.png")
-    close_modal(window, evidence, "link-insert", baseline, INSERT_X, LINK_ACTION_Y)
+    close_modal(window, evidence, "link-insert", baseline, LINK_INSERT_X,
+                LINK_ACTION_Y)
     linked = b'[LinkText](https://x.test "LinkTitle")'
     save_and_check(window, source, linked, "Link insert")
     check_history(window, source, original, linked, "Link")

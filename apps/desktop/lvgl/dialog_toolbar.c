@@ -73,6 +73,19 @@ lv_obj_t *toolbar_dialog_input(const VerseApp *app)
     return NULL;
 }
 
+void toolbar_dialog_paste(VerseApp *app)
+{
+    lv_obj_t *input = toolbar_dialog_input(app);
+    if (input) {
+        char value[AETHER_MARKDOWN_BYTES];
+        if (paste_text(app->window, value)) {
+            lv_textarea_add_text(input, value);
+        } else if (app->status) {
+            lv_label_set_text(app->status, "无法粘贴，请检查格式和长度");
+        }
+    }
+}
+
 void close_toolbar_dialog(VerseApp *app)
 {
     if (!app->dialog_overlay) {
@@ -154,8 +167,11 @@ bool toolbar_dialog_tab(VerseApp *app, bool reverse)
     if (index == app->dialog_control_count) {
         return false;
     }
-    index = reverse ? (index + app->dialog_control_count - 1) %
-        app->dialog_control_count : (index + 1) % app->dialog_control_count;
+    do {
+        index = reverse ? (index + app->dialog_control_count - 1) %
+            app->dialog_control_count : (index + 1) % app->dialog_control_count;
+    } while (app->dialog_controls[index] != current &&
+             lv_obj_has_state(app->dialog_controls[index], LV_STATE_DISABLED));
     lv_group_focus_obj(app->dialog_controls[index]);
     return true;
 }
@@ -242,10 +258,14 @@ static void commit_link(VerseApp *app)
     const char *label = lv_textarea_get_text(app->link_text);
     const char *title = lv_textarea_get_text(app->link_title);
     char value[AETHER_MARKDOWN_BYTES];
-    if (!address[0] || !label[0] ||
-        !build_link(value, sizeof(value), label, address, title)) {
+    if (!address[strspn(address, " \t")]) {
+        lv_group_focus_obj(app->link_address);
+        return;
+    }
+    if (!build_link(value, sizeof(value), label[0] ? label : address,
+                    address, title)) {
         if (app->status) {
-            lv_label_set_text(app->status, "请填写链接地址和显示文字");
+            lv_label_set_text(app->status, "链接超出文档容量");
         }
         return;
     }
@@ -255,6 +275,8 @@ static void commit_link(VerseApp *app)
                                   aether_markdown_document_length(value))) {
         close_toolbar_dialog(app);
         app->refresh = true;
+    } else if (app->status) {
+        lv_label_set_text(app->status, "链接超出文档容量");
     }
 }
 
@@ -304,40 +326,95 @@ lv_obj_t *toolbar_dialog_box(VerseApp *app, int32_t width, int32_t height)
     return box;
 }
 
+static lv_obj_t *link_field(VerseApp *app, int y, const char *name,
+                            const char *placeholder)
+{
+    lv_obj_t *box = app->link_dialog;
+    lv_obj_t *label = shell_label(box, name, app->store.fonts.ui,
+                                  app->theme.soft);
+    lv_obj_align(label, LV_ALIGN_TOP_LEFT, 20, y + 7);
+    lv_obj_t *input = field(box, placeholder, y);
+    lv_obj_set_pos(input, 114, y);
+    lv_obj_set_size(input, 326, 30);
+    lv_obj_set_scrollbar_mode(input, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_style_text_color(input, lv_color_hex(app->theme.ink), 0);
+    lv_obj_set_style_text_color(input, lv_color_hex(app->theme.muted),
+                                LV_PART_TEXTAREA_PLACEHOLDER);
+    shell_fill(input, app->theme.paper, 8);
+    lv_obj_set_style_pad_all(input, 7, 0);
+    lv_obj_set_style_border_width(input, 1, 0);
+    lv_obj_set_style_border_color(input, lv_color_hex(app->theme.line), 0);
+    lv_obj_set_style_border_color(input, lv_color_hex(app->theme.accent),
+                                  LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(input, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_color(input, lv_color_hex(app->theme.accent_soft),
+                                   LV_STATE_FOCUSED);
+    return input;
+}
+
+static void link_address_changed(lv_event_t *event)
+{
+    lv_obj_t *input = lv_event_get_current_target(event);
+    lv_obj_t *insert = lv_event_get_user_data(event);
+    const char *address = lv_textarea_get_text(input);
+    lv_obj_set_disabled(insert, !address[strspn(address, " \t")]);
+}
+
+static void edit_range(VerseApp *app, int32_t *first, int32_t *last)
+{
+    if (!selection(app, first, last)) {
+        const AetherMarkdownDocument *note = app->tab->note;
+        *first = app->editor ? (int32_t)lv_textarea_get_cursor_pos(app->editor) :
+            note->history[note->index].cursor;
+        *last = *first;
+    }
+}
+
 bool open_link_dialog(VerseApp *app)
 {
-    int32_t first;
-    int32_t last;
-    if (!selection(app, &first, &last)) {
-        return false;
-    }
+    enum { WIDTH = 460, HEIGHT = 248 };
     close_toolbar_dialog(app);
-    app->link_first = first;
-    app->link_last = last;
-    app->link_dialog = toolbar_dialog_box(app, 430, 250);
-    lv_obj_t *title = shell_label(app->link_dialog, "插入超链接",
-                                 app->store.fonts.bold, app->theme.ink);
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 24, 18);
-    app->link_address = field(app->link_dialog,
-                              "https://… / ./notes.md / #heading", 60);
-    app->link_text = field(app->link_dialog, "显示文字", 100);
-    app->link_title = field(app->link_dialog, "标题（可选）", 140);
-    const char *text = aether_markdown_document_text(app->tab->note);
-    size_t start = aether_markdown_document_offset(text, first);
-    size_t end = aether_markdown_document_offset(text, last);
-    char selected[AETHER_MARKDOWN_BYTES];
-    size_t length = end - start;
-    if (length >= sizeof(selected)) {
-        length = sizeof(selected) - 1;
+    edit_range(app, &app->link_first, &app->link_last);
+    lv_obj_t *box = toolbar_dialog_box(app, WIDTH, HEIGHT);
+    app->link_dialog = box;
+    shell_fill(box, app->theme.raised, 16);
+    lv_obj_t *title = shell_label(box, "超链接", app->store.fonts.bold,
+                                 app->theme.ink);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 20, 18);
+    lv_obj_t *close = shell_button(box, DISMISS, 28, 28);
+    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, -12, 12);
+    (void)verse_icon(close, "window-close", app->theme.soft);
+    app->link_address = link_field(app, 58, "地址",
+                                  "https://… / ./notes.md / #heading");
+    app->link_text = link_field(app, 98, "文字", "显示在文档中的文字");
+    app->link_title = link_field(app, 138, "标题", "可选，鼠标悬停时显示");
+    if (app->link_first != app->link_last) {
+        const char *text = aether_markdown_document_text(app->tab->note);
+        size_t start = aether_markdown_document_offset(text, app->link_first);
+        size_t end = aether_markdown_document_offset(text, app->link_last);
+        char selected[AETHER_MARKDOWN_BYTES];
+        memcpy(selected, text + start, end - start);
+        for (size_t i = 0; i < end - start; ++i) {
+            if (selected[i] == '\n') {
+                selected[i] = ' ';
+            }
+        }
+        selected[end - start] = '\0';
+        lv_textarea_set_text(app->link_text, selected);
     }
-    memcpy(selected, text + start, length);
-    selected[length] = 0;
-    lv_textarea_set_text(app->link_text, selected);
-    lv_obj_t *cancel = action_button(app, app->link_dialog, 246, 198, false);
-    lv_obj_t *commit = action_button(app, app->link_dialog, 326, 198, true);
+    lv_obj_t *rule = shell_panel(box, WIDTH, 1);
+    lv_obj_set_pos(rule, 0, 188);
+    shell_fill(rule, app->theme.line, 0);
+    lv_obj_t *cancel = action_button(app, box, 300, 201, false);
+    lv_obj_t *commit = action_button(app, box, 374, 201, true);
+    lv_obj_set_style_bg_opa(commit, LV_OPA_40, LV_STATE_DISABLED);
+    lv_obj_set_disabled(commit, true);
     lv_obj_t *controls[] = {app->link_address, app->link_text, app->link_title,
                             cancel, commit};
-    if (!toolbar_dialog_focus(app, controls, sizeof(controls) / sizeof(controls[0]))) {
+    if (!lv_obj_add_event_cb(app->link_address, link_address_changed,
+                            LV_EVENT_VALUE_CHANGED, commit) ||
+        !toolbar_dialog_focus(app, controls,
+                              sizeof(controls) / sizeof(controls[0]))) {
         close_toolbar_dialog(app);
         return false;
     }
@@ -366,17 +443,8 @@ static void pick_image_file(lv_event_t *event)
 
 bool open_image_dialog(VerseApp *app)
 {
-    int32_t first;
-    int32_t last;
-    if (!selection(app, &first, &last)) {
-        const AetherMarkdownDocument *note = app->tab->note;
-        first = app->editor ? (int32_t)lv_textarea_get_cursor_pos(app->editor) :
-            note->history[note->index].cursor;
-        last = first;
-    }
     close_toolbar_dialog(app);
-    app->link_first = first;
-    app->link_last = last;
+    edit_range(app, &app->link_first, &app->link_last);
     app->image_dialog = toolbar_dialog_box(app, 460, 240);
     lv_obj_t *title = shell_label(app->image_dialog, "插入图片",
                                   app->store.fonts.bold, app->theme.ink);
@@ -423,11 +491,6 @@ bool open_formula_dialog(VerseApp *app)
 {
     int32_t first;
     int32_t last;
-    if (!selection(app, &first, &last)) {
-        const AetherMarkdownDocument *note = app->tab->note;
-        first = app->editor ? (int32_t)lv_textarea_get_cursor_pos(app->editor) :
-            note->history[note->index].cursor;
-        last = first;
-    }
+    edit_range(app, &first, &last);
     return formula_dialog_open(app, first, last);
 }

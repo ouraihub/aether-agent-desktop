@@ -29,7 +29,7 @@ static bool enabled(const VerseApp *app, Command action)
     if (action == UNDO || action == REDO) {
         return action == UNDO ? note->index > 0 : note->index < note->last;
     }
-    if ((action >= BOLD && action <= LINK) || action == UNDERLINE) {
+    if ((action >= BOLD && action <= HIGHLIGHT) || action == UNDERLINE) {
         if (!app->editor) {
             AetherMarkdownRevision *revision =
                 &app->tab->note->history[app->tab->note->index];

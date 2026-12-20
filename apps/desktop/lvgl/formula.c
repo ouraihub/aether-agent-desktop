@@ -129,16 +129,6 @@ static bool watch_preview(VerseApp *app, lv_obj_t *input)
                                timer) != NULL;
 }
 
-void formula_dialog_paste(VerseApp *app)
-{
-    char value[AETHER_MARKDOWN_BYTES];
-    if (paste_text(app->window, value)) {
-        lv_textarea_add_text(app->formula_input, value);
-    } else if (app->status) {
-        lv_label_set_text(app->status, "无法粘贴，请检查格式和长度");
-    }
-}
-
 bool formula_dialog_open(VerseApp *app, int32_t first, int32_t last)
 {
     close_toolbar_dialog(app);

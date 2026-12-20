@@ -185,7 +185,7 @@ bool open_image_dialog(VerseApp *app);
 bool open_formula_dialog(VerseApp *app);
 bool formula_dialog_open(VerseApp *app, int32_t first, int32_t last);
 void formula_dialog_commit(VerseApp *app);
-void formula_dialog_paste(VerseApp *app);
+void toolbar_dialog_paste(VerseApp *app);
 void queue_command(VerseApp *app, Command command);
 bool bind_window(VerseApp *app);
 LRESULT window_print_client(VerseApp *app, HWND window, UINT msg,

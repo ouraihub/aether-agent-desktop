@@ -9,6 +9,7 @@
 #include "paper.h"
 #include "table_view.h"
 #include "icons.h"
+#include "mermaid.h"
 
 #define VERSE_SOURCE_MAX (AETHER_MARKDOWN_BYTES - 1U)
 
@@ -103,32 +104,26 @@ static const char *next_line(const char *line, const char *end,
 }
 
 static void add_mermaid_block(lv_obj_t *document, const char *first,
-                              const char *after, const VerseTheme *theme,
-                              const VerseFonts *fonts)
+                              const char *after, const VerseInlineView *view)
 {
+    const VerseTheme *theme = view->theme;
+    const VerseFonts *fonts = view->fonts;
     lv_obj_t *block = make_block(document, 10, 10);
     lv_obj_set_style_bg_color(block, lv_color_hex(theme->soft), 0);
     lv_obj_set_style_bg_opa(block, LV_OPA_20, 0);
     lv_obj_set_style_border_width(block, 1, 0);
-    lv_obj_set_style_border_color(block, lv_color_hex(theme->accent), 0);
+    lv_obj_set_style_border_color(block, lv_color_hex(theme->line), 0);
     lv_obj_set_style_radius(block, 10, 0);
-    lv_obj_set_style_pad_left(block, 12, 0);
-    lv_obj_set_style_pad_right(block, 12, 0);
-    lv_obj_t *title = lv_label_create(block);
-    lv_label_set_text(title, "Mermaid 图表");
-    lv_obj_set_style_text_font(title, fonts->bold, 0);
-    lv_obj_set_style_text_color(title, lv_color_hex(theme->accent), 0);
-    for (const char *line = first; line < after;) {
-        uint32_t length;
-        const char *next = next_line(line, after, &length);
-        if (length) {
-            lv_obj_t *text = lv_label_create(block);
-            lv_label_set_text_fmt(text, "%.*s", (int)length, line);
-            lv_obj_set_width(text, LV_PCT(100));
-            lv_obj_set_style_text_font(text, fonts->code, 0);
-            lv_obj_set_style_text_color(text, lv_color_hex(theme->ink), 0);
-        }
-        line = next;
+    lv_obj_set_style_pad_left(block, 0, 0);
+    lv_obj_set_style_pad_right(block, 0, 0);
+    verse_code_block(block, first, after, "mermaid", view);
+    if (!verse_mermaid_render(block, first, after, theme, fonts)) {
+        lv_obj_t *message = shell_label(block,
+            "暂不支持此 Mermaid 语法，已保留源码", fonts->caption,
+            theme->muted);
+        lv_obj_set_width(message, LV_PCT(100));
+        lv_obj_set_style_pad_left(message, 12, 0);
+        lv_obj_set_style_pad_bottom(message, 8, 0);
     }
 }
 
@@ -329,8 +324,7 @@ void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view)
         AetherMarkdownFence fence;
         if (aether_markdown_fenced_block(line, end, &fence)) {
             if (fence.mermaid) {
-                add_mermaid_block(document, fence.body, fence.close,
-                                  theme, fonts);
+                add_mermaid_block(document, fence.body, fence.close, view);
             } else {
                 const char *language = line + 3;
                 uint32_t language_length = length > 3 ? length - 3 : 0;
