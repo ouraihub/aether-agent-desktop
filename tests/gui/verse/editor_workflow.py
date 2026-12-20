@@ -5,8 +5,12 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from PIL import ImageGrab
+
 import win32api
+import win32clipboard
 import win32con
+import win32gui
 from pycore.gui import GuiSession
 from pycore.gui.adapters.win32.driver import Win32WindowDriver, _physical_pixels
 
@@ -42,6 +46,33 @@ class EditorWorkflow:
         )
         self.session.capture(name)
 
+    def capture_popup(self, name: str) -> None:
+        """Capture the active desktop without refocusing a transient popup."""
+        with _physical_pixels():
+            snapshot = self.window.snapshot()
+            left, top = win32gui.ClientToScreen(self.window.hwnd, (0, 0))
+            width, height = snapshot.client_rect[2:]
+            path = self.evidence / f"{name}.png"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            ImageGrab.grab(
+                (left, top, left + width, top + height),
+                all_screens=True,
+            ).save(path)
+
+    def click_popup(self, x: int, y: int) -> None:
+        """Click a WebView popup without refocusing its owner first."""
+        self.window.geometry().require_inside(x, y)
+        with _physical_pixels():
+            point = self.window._pointer(x, y)
+            win32api.SetCursorPos(point)
+            win32api.mouse_event(
+                win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0
+            )
+            time.sleep(0.04)
+            win32api.mouse_event(
+                win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0
+            )
+
     def new_document(self, *, capture: str | None = None) -> None:
         self.window.send_key(ord("N"), ctrl=True)
         self.settle(1.0)
@@ -57,6 +88,27 @@ class EditorWorkflow:
     def select_all(self) -> None:
         self.window.send_key(ord("A"), ctrl=True)
         self.settle(0.2)
+
+    def copy_selection(self) -> str:
+        """Copy the focused editor selection and return Unicode clipboard text."""
+        self.window.send_key(ord("C"), ctrl=True)
+        self.settle(0.2)
+        win32clipboard.OpenClipboard()
+        try:
+            try:
+                value = win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)
+            except win32clipboard.error:
+                return ""
+        finally:
+            win32clipboard.CloseClipboard()
+        return value.rstrip("\x00")
+
+    def assert_selection_text(self, expected: str, step: str) -> None:
+        actual = self.copy_selection()
+        if actual != expected:
+            raise AssertionError(
+                f"{step}: expected clipboard text {expected!r}, got {actual!r}"
+            )
 
     def shortcut(
         self, key: str, *, shift: bool = False, capture: str | None = None

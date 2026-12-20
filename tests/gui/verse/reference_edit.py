@@ -21,8 +21,8 @@ def run(executable: Path, evidence: Path) -> None:
         workflow.type_text("测试文本", capture="reference-typed-paper")
         workflow.select_all()
         workflow.shortcut("B", capture="reference-bold-paper")
-        workflow.toggle_source(800, 22, capture="reference-bold-source")
-        workflow.toggle_source(800, 22, capture="reference-bold-paper-restored")
+        workflow.toggle_source(1645, 24, capture="reference-bold-source")
+        workflow.toggle_source(1645, 24, capture="reference-bold-paper-restored")
 
 
 def main() -> int:
