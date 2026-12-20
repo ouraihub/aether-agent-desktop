@@ -405,7 +405,7 @@ void show_shell(VerseApp *app)
     app->find_bar = app->find_input = NULL;
     app->dialog_overlay = NULL;
     app->link_dialog = app->link_address = app->link_text = app->link_title = NULL;
-    app->formula_dialog = app->formula_input = NULL;
+    app->formula_input = app->formula_preview = NULL;
     app->table_toolbar = NULL;
     app->status = app->stats = app->encoding_status = NULL;
     app->menu_row = app->flyout = app->submenu = app->submenu_row = NULL;

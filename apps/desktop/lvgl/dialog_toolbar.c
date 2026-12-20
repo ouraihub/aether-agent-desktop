@@ -78,11 +78,16 @@ void close_toolbar_dialog(VerseApp *app)
     if (!app->dialog_overlay) {
         return;
     }
+    if (app->formula_preview) {
+        lv_obj_delete(lv_obj_get_parent(app->formula_preview));
+        app->formula_preview = NULL;
+        app->preview = true;
+    }
     lv_obj_delete(app->dialog_overlay);
     app->dialog_overlay = NULL;
     app->link_dialog = app->link_address = app->link_text = app->link_title = NULL;
     app->image_dialog = app->image_source = app->image_alt = NULL;
-    app->formula_dialog = app->formula_input = NULL;
+    app->formula_input = NULL;
     app->dialog_control_count = 0;
     if (app->editor) {
         lv_group_focus_obj(app->editor);
@@ -274,39 +279,12 @@ static void commit_image(VerseApp *app)
     }
 }
 
-static void commit_formula(VerseApp *app)
-{
-    const char *formula = lv_textarea_get_text(app->formula_input);
-    const char *text = aether_markdown_document_text(app->tab->note);
-    size_t start = aether_markdown_document_offset(text, app->formula_first);
-    size_t end = aether_markdown_document_offset(text, app->formula_last);
-    /* Keep each fence on its own line even at a mid-line caret or selection. */
-    const char *prefix = start && text[start - 1] != '\n' ? "\n" : "";
-    const char *suffix = text[end] && text[end] != '\n' ? "\n" : "";
-    char value[AETHER_MARKDOWN_BYTES];
-    int written = snprintf(value, sizeof(value), "%s$$\n%s\n$$%s",
-                           prefix, formula, suffix);
-    if (!formula[0] || written < 0 || (size_t)written >= sizeof(value)) {
-        if (app->status) {
-            lv_label_set_text(app->status, "请输入有效公式");
-        }
-        return;
-    }
-    if (verse_application_replace(&app->application, app->formula_first,
-                                  app->formula_last, value,
-                                  app->formula_first +
-                                  aether_markdown_document_length(value))) {
-        close_toolbar_dialog(app);
-        app->refresh = true;
-    }
-}
-
 void commit_toolbar_dialog(VerseApp *app)
 {
     if (app->link_dialog) {
         commit_link(app);
-    } else if (app->formula_dialog) {
-        commit_formula(app);
+    } else if (app->formula_input) {
+        formula_dialog_commit(app);
     } else if (app->image_dialog) {
         commit_image(app);
     }
@@ -451,24 +429,5 @@ bool open_formula_dialog(VerseApp *app)
             note->history[note->index].cursor;
         last = first;
     }
-    close_toolbar_dialog(app);
-    app->formula_first = first;
-    app->formula_last = last;
-    app->formula_dialog = toolbar_dialog_box(app, 430, 250);
-    lv_obj_t *title = shell_label(app->formula_dialog, "公式块",
-                                 app->store.fonts.bold, app->theme.ink);
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 24, 18);
-    app->formula_input = field(app->formula_dialog, "LaTeX，例如 E = mc^2", 60);
-    lv_obj_set_pos(app->formula_input, 24, 60);
-    lv_obj_set_size(app->formula_input, 380, 130);
-    lv_textarea_set_one_line(app->formula_input, false);
-    lv_obj_t *hint = shell_label(app->formula_dialog,
-        "按 Esc 或 Ctrl+Enter 完成", app->store.fonts.ui, app->theme.muted);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 24, -16);
-    lv_obj_t *controls[] = {app->formula_input};
-    if (!toolbar_dialog_focus(app, controls, sizeof(controls) / sizeof(controls[0]))) {
-        close_toolbar_dialog(app);
-        return false;
-    }
-    return true;
+    return formula_dialog_open(app, first, last);
 }

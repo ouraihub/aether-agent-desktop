@@ -1,9 +1,10 @@
 add_library(aether_markdown_document STATIC
-    document.c table.c table_insert.c table_syntax.c
+    document.c math.c math_array.c math_boxes.c math_symbols.c
+    table.c table_insert.c table_syntax.c
     inline.c inline_chars.c inline_edit.c)
 
 if(BUILD_TESTING)
-    foreach(slice IN ITEMS document inline)
+    foreach(slice IN ITEMS document inline math)
         set(test_target aether_markdown_${slice}_test)
         add_executable(${test_target} ${PROJECT_SOURCE_DIR}/tests/markdown/${slice}_test.c)
         target_link_libraries(${test_target} PRIVATE aether_markdown_document)

@@ -16,8 +16,8 @@ typedef struct FontData {
 } FontData;
 
 typedef struct FontStore {
-    FontData data[6];
-    lv_font_t *owned[12];
+    FontData data[9];
+    lv_font_t *owned[21];
     lv_font_t oblique[5];
     int count;
     VerseFonts fonts;
@@ -114,7 +114,7 @@ typedef struct VerseApp {
     bool table_tools_open, table_click_pending;
     uint32_t table_click_tick;
     int32_t table_click_cell;
-    lv_obj_t *formula_dialog, *formula_input;
+    lv_obj_t *formula_input, *formula_preview;
     char find_query[256];
     int32_t link_first, link_last;
     int32_t formula_first, formula_last;
@@ -183,6 +183,9 @@ void open_table_picker(VerseApp *app);
 bool open_link_dialog(VerseApp *app);
 bool open_image_dialog(VerseApp *app);
 bool open_formula_dialog(VerseApp *app);
+bool formula_dialog_open(VerseApp *app, int32_t first, int32_t last);
+void formula_dialog_commit(VerseApp *app);
+void formula_dialog_paste(VerseApp *app);
 void queue_command(VerseApp *app, Command command);
 bool bind_window(VerseApp *app);
 LRESULT window_print_client(VerseApp *app, HWND window, UINT msg,

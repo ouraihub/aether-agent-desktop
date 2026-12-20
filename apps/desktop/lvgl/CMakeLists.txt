@@ -20,7 +20,8 @@ include(palettes.cmake)
 add_executable(verse_lvgl WIN32
     verse_lvgl.c entry.c window.c window_render.c dialogs.c file_tools.c editor.c
     shell.c menu.c menu_shortcuts.c paragraph.c
-    markdown.c inline.c fonts.c palettes.c paper.c paper_input.c drafts.c find.c
+    markdown.c code_block.c formula.c formula_view.c inline.c fonts.c palettes.c
+    paper.c paper_input.c drafts.c find.c
     format.c document_page.c editor_toolbar.c icons.c dialog_toolbar.c table_toolbar.c
     table_picker.c table_view.c)
 set_target_properties(verse_lvgl PROPERTIES OUTPUT_NAME "verse-lvgl")

@@ -26,6 +26,7 @@ typedef struct VerseTheme {
 typedef struct VerseFonts {
     const lv_font_t *ui, *body, *bold, *italic, *bold_italic;
     const lv_font_t *h1, *h2, *h1_italic, *h2_italic, *code, *caption;
+    const lv_font_t *math[3][3]; /* Upright, italic, bold; three sizes. */
 } VerseFonts;
 
 typedef struct VerseInlineView {
@@ -42,6 +43,13 @@ void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
 void verse_code_line(lv_obj_t *row, const char *line, uint32_t length,
                      uint32_t number, const VerseTheme *theme,
                      const VerseFonts *fonts);
+void verse_code_block(lv_obj_t *document, const char *first, const char *after,
+                      const char *language, const VerseInlineView *view);
+const char *verse_formula_block(lv_obj_t *document, const char *first,
+                                const char *body, const char *end,
+                                const VerseInlineView *view);
+void verse_formula_preview_at(lv_obj_t *document, const VerseInlineView *view,
+                              size_t offset, const char *line);
 void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view);
 
 #endif

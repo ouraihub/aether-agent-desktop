@@ -102,74 +102,6 @@ static const char *next_line(const char *line, const char *end,
     return next != NULL ? next + 1 : end;
 }
 
-static void copy_code_block(lv_event_t *event)
-{
-    lv_obj_t *target = lv_event_get_target(event);
-    VerseApp *app = lv_obj_get_user_data(lv_obj_get_screen(target));
-    const char *first = lv_obj_get_user_data(lv_event_get_target(event));
-    const char *after = lv_obj_get_user_data(
-        lv_obj_get_parent(lv_obj_get_parent(lv_event_get_target(event))));
-    if (first < after) {
-        copy_text(app->window, first, (int)(after - first));
-    }
-}
-
-static void add_code_block(lv_obj_t *document, const char *first,
-                           const char *after, const char *language,
-                           const VerseInlineView *view)
-{
-    const VerseTheme *theme = view->theme;
-    const VerseFonts *fonts = view->fonts;
-    lv_obj_t *code = make_block(document, 7, 7);
-    lv_obj_set_style_bg_color(code, lv_color_hex(theme->code), 0);
-    lv_obj_set_style_bg_opa(code, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(code, 10, 0);
-    lv_obj_set_style_pad_left(code, 9, 0);
-    lv_obj_set_style_pad_right(code, 9, 0);
-    lv_obj_set_style_pad_top(code, 8, 0);
-    lv_obj_set_style_pad_bottom(code, 17, 0);
-    lv_obj_set_style_pad_row(code, 7, 0);
-    lv_obj_set_style_margin_bottom(code, 8, 0);
-    lv_obj_t *header = make_block(code, 0, 5);
-    lv_obj_set_width(header, LV_PCT(100));
-    lv_obj_set_height(header, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(header, 0, 0);
-    lv_obj_set_style_pad_all(header, 0, 0);
-    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *language_label = shell_label(header, language[0] ? language : "语言",
-                                           fonts->caption, theme->muted);
-    lv_obj_set_style_pad_right(language_label, 10, 0);
-    lv_obj_t *copy = lv_button_create(header);
-    lv_obj_set_size(copy, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(copy, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(copy, 0, 0);
-    lv_obj_set_style_pad_all(copy, 2, 0);
-    shell_label(copy, "复制", fonts->caption, theme->accent);
-    lv_obj_set_user_data(copy, (void *)first);
-    lv_obj_set_user_data(code, (void *)after);
-    lv_obj_add_event_cb(copy, copy_code_block, LV_EVENT_CLICKED, NULL);
-    const char *line = first;
-    uint32_t number = 1;
-    while (line < after) {
-        uint32_t length;
-        const char *next = next_line(line, after, &length);
-        lv_obj_t *row = make_block(code, 0, 0);
-        lv_obj_set_width(row, LV_PCT(100));
-        lv_obj_set_height(row, LV_SIZE_CONTENT);
-        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(row, 0, 0);
-        lv_obj_set_style_pad_all(row, 0, 0);
-        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_style_pad_column(row, 8, 0);
-        verse_code_line(row, line, length, number, theme, fonts);
-        number++;
-        line = next;
-    }
-}
-
 static void add_mermaid_block(lv_obj_t *document, const char *first,
                               const char *after, const VerseTheme *theme,
                               const VerseFonts *fonts)
@@ -371,16 +303,28 @@ void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view)
     const VerseTheme *theme = view->theme;
     const VerseFonts *fonts = view->fonts;
     lv_obj_clean(document);
+    view->app->formula_preview = NULL;
+    size_t preview_offset = view->app->formula_input ?
+        aether_markdown_document_offset(source, view->app->formula_first) : 0;
     const uint32_t source_size = source_length(source);
     const char *end = source + source_size;
     const char *line = source;
     while (line < end) {
+        verse_formula_preview_at(document, view, preview_offset, line);
         uint32_t length;
         const char *next = next_line(line, end, &length);
         if (length == 0) {
             add_gap(document, line);
             line = next;
             continue;
+        }
+        if (length == 2 && line[0] == '$' && line[1] == '$') {
+            const char *after = verse_formula_block(document, line, next, end,
+                                                    view);
+            if (after) {
+                line = after;
+                continue;
+            }
         }
         AetherMarkdownFence fence;
         if (aether_markdown_fenced_block(line, end, &fence)) {
@@ -398,7 +342,7 @@ void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view)
                 uint32_t label_length = language_length < sizeof(label) - 1
                     ? language_length : (uint32_t)sizeof(label) - 1;
                 memcpy(label, language, label_length);
-                add_code_block(document, fence.body, fence.close, label, view);
+                verse_code_block(document, fence.body, fence.close, label, view);
             }
             line = fence.after;
             continue;
@@ -499,9 +443,10 @@ void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view)
         verse_inline(block, line, length, view, fonts->body);
         line = next;
     }
-    if (!source_size) {
+    verse_formula_preview_at(document, view, preview_offset, end);
+    if (!source_size && !view->app->formula_preview) {
         add_empty_placeholder(document, theme, fonts);
-    } else if (end[-1] == '\n') {
+    } else if (source_size && end[-1] == '\n') {
         add_gap(document, end);
     }
 }

@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "aether/markdown/math.h"
 
 #include <lvgl/font/lv_tiny_ttf.h>
 #include <string.h>
@@ -125,6 +126,9 @@ void load_fonts(FontStore *store)
     store->data[3] = map_face(L"georgia.ttf");
     store->data[4] = map_face(L"segoeuii.ttf");
     store->data[5] = map_face(L"segoeuiz.ttf");
+    store->data[6] = map_face(L"cambria.ttc");
+    store->data[7] = map_face(L"timesi.ttf");
+    store->data[8] = map_face(L"timesbd.ttf");
     VerseFonts *fonts = &store->fonts;
     fonts->body = face(store, 0, 16, &lv_font_source_han_sans_sc_16_cjk);
     fonts->caption = face(store, 0, 12, fonts->body);
@@ -148,6 +152,14 @@ void load_fonts(FontStore *store)
     fonts->h2_italic = face(store, 5, 24, h2);
     fonts->code = face(store, 2, 14, fonts->ui);
     store->brand = face(store, 3, 46, fonts->h1);
+    static const int sizes[] = {23, 16, 11};
+    for (int level = 0; level < 3; ++level) {
+        int size = sizes[level];
+        const lv_font_t *upright = face(store, 6, size, fonts->body);
+        fonts->math[AETHER_MATH_UPRIGHT][level] = upright;
+        fonts->math[AETHER_MATH_ITALIC][level] = face(store, 7, size, upright);
+        fonts->math[AETHER_MATH_BOLD][level] = face(store, 8, size, upright);
+    }
 }
 
 void release_fonts(FontStore *store)

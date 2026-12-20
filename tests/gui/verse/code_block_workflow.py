@@ -32,12 +32,14 @@ def run(executable: Path, evidence: Path, session_factory: GuiSessionFactory) ->
         workflow.new_document(capture="01-new-document")
         workflow.type_text("return 0;", capture="02-source-text")
         workflow.click_code_block(capture="03-code-block-paper")
-        workflow.shortcut("/", capture="04-code-block-source")
+        workflow.window.send_key(0xBF, ctrl=True)
+        workflow.settle()
+        workflow.capture("04-code-block-source")
         workflow.window.click_client(420, 150)
         workflow.select_all()
         workflow.capture("05-code-block-source-selected")
-        if not (evidence / "03-code-block-paper.png").is_file():
-            raise AssertionError("code block paper evidence was not captured")
+        actual = workflow.copy_selection().replace("\r\n", "\n")
+        assert actual == "```\nreturn 0;\n```", f"unexpected source: {actual!r}"
 
 
 def main() -> int:

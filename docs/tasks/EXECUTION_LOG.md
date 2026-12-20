@@ -887,3 +887,18 @@
 - 视图菜单按参考图补齐可用状态：侧栏、源码模式、分栏预览、专注模式、只读模式、工具栏显示、状态栏显示、全屏、字数统计、下一个/上一个标签页。只读模式实际禁用 editor、paper 输入和格式修改；工具栏/状态栏开关影响窗口布局；字数统计读取共享 Markdown 文档。
 - 大纲、文档列表、文件树独立视图、反向链接、文件夹查找、命令面板、禅模式、代码块折叠、思维导图、演示模式、开发者工具等菜单结构已列出但保持明确禁用，未用空回调伪造成功；图片选择/资源复制和专用图片渲染仍是后续独立能力。
 - 验证：`cmake --build build/package-verse-lvgl --target verse_application_test verse_lvgl -j 6` 通过，`verse_application_test.exe` 通过；LVGL build 真实打开/编辑/撤销/重做/保存场景退出0；`scripts\\package-exe.bat --keep-cache` 成功并覆盖 `dist\\verse.exe`；使用最新 `dist\\verse.exe` 的同一真实场景退出0。
+
+### 2026-12-20 · UI-01-L · 公式块实时预览与 C17 数学子集
+
+- 公式编辑器显示在正文占位下方。输入时只更新临时预览，不改变正文或撤销历史；`Ctrl+Enter` 提交原始 LaTeX，`Esc` 保留原正文。
+- `aether_markdown_document` 提供纯 C17、调用者缓冲区的 UTF-8 显示转换。支持可映射的上下标、质数符号、部分希腊字母和数学运算符；不支持的语法显示原文。不引入新第三方依赖；不宣称支持分数、根号、矩阵或完整 LaTeX。
+- Windows MSVC 构建 `aether_markdown_math_test`、`verse_lvgl`、`verse_test` 和 `verse_palettes` 通过；公式单测、文档往返和主题矩阵 CTest 3/3 通过。
+- Windows 144 DPI 实窗：`formula_dialog_workflow.py` 验证参考公式即时显示、提交后保留源码以及取消后保留选区原文；`code_block_workflow.py` 验证代码块源码未回归。证据位于 `build/gui-consumers/math-final-formula_dialog/` 和 `build/gui-consumers/math-final-code_block/`。未重打包或验证其他平台。
+
+### 2026-12-21 · UI-01-L · C17 二维公式排版
+
+- 参考 [KaTeX 的分数基线与间距](https://github.com/KaTeX/KaTeX/blob/main/src/functions/genfrac.ts) 和[数组行列布局](https://github.com/KaTeX/KaTeX/blob/main/src/environments/array.ts)；自主实现 C17 解析和盒式布局，不引入第三方引擎、脚本运行时或联网能力。`aether_markdown_document` 对调用方只输出有界的字形与线条几何；LVGL 自己负责字型度量、显示列表、滚动和预览生命周期。
+- 公式块支持嵌套上下标、撇号、分数、二项式、带指数的根号、常见符号和运算符、积分、上下限、伸缩括号、矩阵、多行对齐和分段函数。单式上限 4096 UTF-8 字节、24 层嵌套、每个数组 16 行与 16 列。超限、错误语法或不支持的命令显示诊断并保留原文；不支持任意宏包、完整 `.tex` 文档或所有 TeX 语法。本轮只接入 LVGL 的行间公式。
+- `cmake --build build/verify-math --target aether_markdown_math_test verse_lvgl verse_test verse_palettes -j 6` 和公式、文档往返、主题矩阵 CTest 3/3 通过；`scripts\package-exe.bat --keep-cache` 生成 `dist/verse.exe`、`dist/verse-lvgl-x64.zip`，ZIP 内 EXE 与独立文件逐字节一致。
+- 实际发布 EXE 在 Windows 144 DPI 跑通 `formula_dialog_workflow.py` 和 `code_block_workflow.py`，覆盖纸面实时排版、源码模式预览、提交源码回读和取消保留原文。复杂公式截图为 `build/gui-consumers/math-release-formula_dialog/structures-typed.png`。其他平台与 NAppGUI 未验证。
+- 源码检查覆盖 250 个源文件；失败仍是未修改的 `apps/desktop/lvgl/window.c` 515 行和 `src/markdown/document.c:15` 110 列。改动文件未超过硬限制；超过 300 行的文件分别负责公式解析、公式几何行为测试、工具栏弹框编排、Markdown 块分发、窗口壳层和主循环调度。

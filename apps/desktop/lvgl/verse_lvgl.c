@@ -117,6 +117,8 @@ static void dispatch(VerseApp *app, Command action)
             close_toolbar_dialog(app);
         } else if (action == COMMIT_TOOLBAR_DIALOG) {
             commit_toolbar_dialog(app);
+        } else if (action == PASTE && app->formula_input) {
+            formula_dialog_paste(app);
         }
         if (action != QUIT) {
             lv_unlock();

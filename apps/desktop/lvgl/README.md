@@ -30,6 +30,14 @@ built locally. System fonts are mapped locally, not redistributed.
   mode. Bold, italic, underline, strike and highlight can be combined; removing
   one keeps the others. Inline code preserves literal text rather than parsing
   its contents as formatting.
+- `Ctrl+Alt+B` opens the display math editor. Preview is live; `Esc` cancels
+  without changing the note, and `Ctrl+Enter` saves the unchanged LaTeX in a
+  `$$` block. The offline C17 renderer supports nested scripts, primes,
+  fractions, indexed roots, common symbols and operators, limits, `\left` /
+  `\right`, matrices, `aligned`, and `cases`. Unsupported commands and syntax
+  errors show the original source with a diagnostic. This is display math,
+  not a TeX compiler: external packages, arbitrary TeX macros, and document
+  directives are not supported.
 - Ctrl+N/O/S, Ctrl+Shift+S, Ctrl+W, Ctrl+Tab, Ctrl+Z/Y, Ctrl+A/C/X/V and
   Ctrl+B in source mode. Save As requires a new file name. An external
   change after opening blocks normal save. Close prompts before discard.
