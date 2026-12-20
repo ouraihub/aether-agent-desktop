@@ -5,8 +5,9 @@
 
 #include <lvgl/lvgl.h>
 
-#include "aether/markdown/inline.h"
+typedef struct VerseApp VerseApp;
 
+#include "aether/markdown/inline.h"
 typedef struct VerseTheme {
     uint32_t chrome;
     uint32_t paper;
@@ -32,7 +33,9 @@ typedef struct VerseInlineView {
     const AetherMdInline *model;
     const VerseTheme *theme;
     const VerseFonts *fonts;
+    VerseApp *app;
 } VerseInlineView;
+
 
 void verse_inline(lv_obj_t *parent, const char *text, uint32_t length,
                   const VerseInlineView *view, const lv_font_t *base);

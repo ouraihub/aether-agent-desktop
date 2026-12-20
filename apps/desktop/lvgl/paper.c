@@ -352,7 +352,8 @@ void paper_render(VerseApp *app)
         scalar += (map->source[i] & 0xc0) != 0x80;
     }
     const VerseInlineView view = {map->source, format_model(app),
-                                  &app->theme, &app->store.fonts};
+                                  &app->theme, &app->store.fonts, app};
+
     verse_markdown_render(app->document, &view);
     map->source = NULL;
     for (uint32_t i = 0; i < lv_obj_get_child_count(app->document); ++i) {

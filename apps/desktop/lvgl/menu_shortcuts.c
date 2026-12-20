@@ -34,6 +34,7 @@ Command menu_shortcut(WPARAM key, bool shift)
         case ']': return INDENT;
         case '[': return OUTDENT;
         case ',': return PREFERENCES;
+        case '/': return TOGGLE_SOURCE;
         case 'J': return STATUS_FOCUS;
         case VK_TAB: return NEXT_TAB;
         default: return NONE;

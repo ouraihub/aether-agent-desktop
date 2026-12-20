@@ -376,9 +376,15 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM key, LPARAM da
         return 0;
     }
     if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) &&
-        GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) < 0 && key == 'T') {
-        queue_command(app, INSERT_TABLE);
-        return 0;
+        GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) < 0) {
+        if (key == 'T') {
+            queue_command(app, INSERT_TABLE);
+            return 0;
+        }
+        if (key == 'C') {
+            queue_command(app, CODE_BLOCK);
+            return 0;
+        }
     }
     if (msg == WM_KEYDOWN && key == VK_TAB && app->dialog_overlay) {
         lv_lock();

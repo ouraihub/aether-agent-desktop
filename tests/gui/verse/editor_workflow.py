@@ -79,6 +79,13 @@ class EditorWorkflow:
         if capture:
             self.capture(capture)
 
+    def click_code_block(self, *, capture: str | None = None) -> None:
+        """Trigger the product code-block command and capture its result."""
+        self.window.send_key(ord("C"), ctrl=True, alt=True)
+        self.settle(0.8)
+        if capture:
+            self.capture(capture)
+
     def type_text(self, text: str, *, capture: str | None = None) -> None:
         self.window.type_text(text)
         self.settle(0.8)

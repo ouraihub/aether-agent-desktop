@@ -181,6 +181,14 @@ static bool add_block(VerseApp *app, const char *open, const char *close)
     return replace_line(app, value, (int32_t)(open_size + 1 + line_size));
 }
 
+static bool paragraph_marker(Command action)
+{
+    return action == PARAGRAPH ||
+           (action >= HEADING_1 && action <= HEADING_6) ||
+           action == QUOTE || action == BULLET || action == NUMBERED ||
+           action == TASK_LIST;
+}
+
 void change_paragraph(VerseApp *app, Command action)
 {
     static const char *const markers[] = {
@@ -196,7 +204,7 @@ void change_paragraph(VerseApp *app, Command action)
     const char *line = text + start;
     int32_t relative = cursor - first;
     int marker_index = -1;
-    if (action >= PARAGRAPH && action <= TASK_LIST) {
+    if (paragraph_marker(action)) {
         marker_index = action == PARAGRAPH ? 0 :
             action == HEADING_1 ? 1 : action == HEADING_2 ? 2 :
             action == HEADING_3 ? 3 : action == HEADING_4 ? 4 :

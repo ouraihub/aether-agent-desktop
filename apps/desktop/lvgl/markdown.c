@@ -5,6 +5,7 @@
 #include <lvgl/lvgl.h>
 
 #include "markdown.h"
+#include "shell.h"
 #include "paper.h"
 #include "table_view.h"
 #include "icons.h"
@@ -101,20 +102,55 @@ static const char *next_line(const char *line, const char *end,
     return next != NULL ? next + 1 : end;
 }
 
-static void add_code_block(lv_obj_t *document, const char *first,
-                           const char *after, const VerseTheme *theme,
-                           const VerseFonts *fonts)
+static void copy_code_block(lv_event_t *event)
 {
+    lv_obj_t *target = lv_event_get_target(event);
+    VerseApp *app = lv_obj_get_user_data(lv_obj_get_screen(target));
+    const char *first = lv_obj_get_user_data(lv_event_get_target(event));
+    const char *after = lv_obj_get_user_data(
+        lv_obj_get_parent(lv_obj_get_parent(lv_event_get_target(event))));
+    if (first < after) {
+        copy_text(app->window, first, (int)(after - first));
+    }
+}
+
+static void add_code_block(lv_obj_t *document, const char *first,
+                           const char *after, const char *language,
+                           const VerseInlineView *view)
+{
+    const VerseTheme *theme = view->theme;
+    const VerseFonts *fonts = view->fonts;
     lv_obj_t *code = make_block(document, 7, 7);
     lv_obj_set_style_bg_color(code, lv_color_hex(theme->code), 0);
     lv_obj_set_style_bg_opa(code, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(code, 10, 0);
     lv_obj_set_style_pad_left(code, 9, 0);
     lv_obj_set_style_pad_right(code, 9, 0);
-    lv_obj_set_style_pad_top(code, 18, 0);
+    lv_obj_set_style_pad_top(code, 8, 0);
     lv_obj_set_style_pad_bottom(code, 17, 0);
     lv_obj_set_style_pad_row(code, 7, 0);
     lv_obj_set_style_margin_bottom(code, 8, 0);
+    lv_obj_t *header = make_block(code, 0, 5);
+    lv_obj_set_width(header, LV_PCT(100));
+    lv_obj_set_height(header, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(header, 0, 0);
+    lv_obj_set_style_pad_all(header, 0, 0);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *language_label = shell_label(header, language[0] ? language : "语言",
+                                           fonts->caption, theme->muted);
+    lv_obj_set_style_pad_right(language_label, 10, 0);
+    lv_obj_t *copy = lv_button_create(header);
+    lv_obj_set_size(copy, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(copy, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(copy, 0, 0);
+    lv_obj_set_style_pad_all(copy, 2, 0);
+    shell_label(copy, "复制", fonts->caption, theme->accent);
+    lv_obj_set_user_data(copy, (void *)first);
+    lv_obj_set_user_data(code, (void *)after);
+    lv_obj_add_event_cb(copy, copy_code_block, LV_EVENT_CLICKED, NULL);
     const char *line = first;
     uint32_t number = 1;
     while (line < after) {
@@ -352,8 +388,17 @@ void verse_markdown_render(lv_obj_t *document, const VerseInlineView *view)
                 add_mermaid_block(document, fence.body, fence.close,
                                   theme, fonts);
             } else {
-                add_code_block(document, fence.body, fence.close,
-                               theme, fonts);
+                const char *language = line + 3;
+                uint32_t language_length = length > 3 ? length - 3 : 0;
+                while (language_length && ascii_space(*language)) {
+                    language++;
+                    language_length--;
+                }
+                char label[32] = {0};
+                uint32_t label_length = language_length < sizeof(label) - 1
+                    ? language_length : (uint32_t)sizeof(label) - 1;
+                memcpy(label, language, label_length);
+                add_code_block(document, fence.body, fence.close, label, view);
             }
             line = fence.after;
             continue;

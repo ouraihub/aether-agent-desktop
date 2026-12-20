@@ -3,9 +3,8 @@
 LRESULT window_print_client(VerseApp *app, HWND window, UINT msg,
                            WPARAM key, LPARAM data)
 {
-    if (msg == WM_PRINT) {
-        CallWindowProcW(app->driver, window, msg, key, data & ~PRF_CLIENT);
-    }
+    (void)app;
+    (void)data;
     RECT bounds;
     POINT point = {0};
     if (msg == WM_PRINT) {
